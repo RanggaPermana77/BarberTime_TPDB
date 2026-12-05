@@ -1,11 +1,29 @@
-@import 'tailwindcss';
+@import url("https://fonts.googleapis.com/css2?family=Lora:wght@400;500;600;700&family=Work+Sans:wght@400;450;500;550;600;650;700&display=swap");
+@import "tailwindcss";
 
-@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
-@source '../**/*.blade.php';
-@source '../**/*.js';
+@source '../js/**/*.{js,jsx}';
+@source '../views/**/*.blade.php';
 
-@theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+:root {
+    --paper: #fbf7ed;
+    --ink: #193d32;
+    --orange: #a83e20;
+    --green-soft: #e9efdd;
+    --font-body: "Work Sans", sans-serif;
+    --font-display: "Lora", Georgia, serif;
+
+    font-family: var(--font-body);
+    color: var(--ink);
+    background: var(--paper);
+}
+
+body {
+    margin: 0;
+    min-width: 320px;
+}
+
+h1 {
+    font-family: var(--font-display);
+    font-size: 48px;
+    line-height: 1.2;
 }
