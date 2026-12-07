@@ -8,12 +8,14 @@ import Home from './pages/Home';
 import Catalogue from './pages/Catalogue';
 import ServiceDetail from './pages/ServiceDetail';
 import AuthPage from './pages/AuthPage';
+import Account from './pages/Account';
 
 import '../css/app.css';
 import '../css/layout.css';
 import '../css/home.css';
 import '../css/service-detail.css';
 import '../css/auth.css';
+import '../css/account.css';
 
 function App() {
     const [user, setUser] = useState(null);
@@ -111,6 +113,14 @@ function App() {
                 register={path === '/daftar'}
                 user={user}
                 onAuthenticated={authenticated}
+            />
+        );
+    } else if (path === '/akun') {
+        content = (
+            <Account
+                key={user?.id || 'guest'}
+                user={user}
+                onUserUpdated={setUser}
             />
         );
     } else {
