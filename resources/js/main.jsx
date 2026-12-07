@@ -6,10 +6,12 @@ import { Busy, Link, Notice } from './components';
 import SiteLayout from './SiteLayout';
 import Home from './pages/Home';
 import Catalogue from './pages/Catalogue';
+import ServiceDetail from './pages/ServiceDetail';
 
 import '../css/app.css';
 import '../css/layout.css';
 import '../css/home.css';
+import '../css/service-detail.css';
 
 function App() {
     const [services, setServices] = useState([]);
@@ -64,6 +66,13 @@ function App() {
         content = <Home services={services} meta={meta} />;
     } else if (path === '/layanan') {
         content = <Catalogue services={services} />;
+    } else if (/^\/layanan\/\d+$/.test(path)) {
+        content = (
+            <ServiceDetail
+                id={path.split('/')[2]}
+                services={services}
+            />
+        );
     } else {
         content = (
             <section className="page wrap">
