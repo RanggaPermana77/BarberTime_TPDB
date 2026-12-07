@@ -12,7 +12,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'shop => App\Http\Middleware\ResolveShop::class',
+            'shop' => App\Http\Middleware\ResolveShop::class,
         ]);
     })   
 
