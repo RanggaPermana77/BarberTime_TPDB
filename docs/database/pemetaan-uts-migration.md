@@ -70,3 +70,19 @@ Belum dianggap selesai hanya karena schema/model tersedia:
 - Middleware sudah ditulis, tetapi pemasangan pada API dan uji HTTP dilakukan bersama endpoint terkait.
 
 Ekspor CSV tidak ditemukan pada kode aktif ZIP. Keputusan menambah ekspor minimal belum diselesaikan dan berada di luar target database malam ini.
+
+## Revisi penerbitan nomor antrean
+
+Mengikuti ketentuan UTS TPDB:
+- BT-005 membuat kode booking dan menahan slot selama 15 menit.
+- BT-005 belum menerbitkan nomor antrean.
+- BT-006 menerbitkan nomor antrean setelah pembayaran penuh
+  tervalidasi backend.
+
+Kolom bookings.queue_number diubah menjadi nullable melalui
+migration baru. Unique gabungan shop_id, booking_date, dan
+queue_number tetap dipertahankan.
+
+Keputusan ini menggantikan ketentuan lama kolom wajib serta
+perilaku ZIP yang memberi nomor ketika booking sementara dibuat.
+ZIP digunakan sebagai acuan UI.

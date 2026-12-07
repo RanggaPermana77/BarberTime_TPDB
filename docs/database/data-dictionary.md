@@ -97,7 +97,7 @@ Constraint/index:
 | `booking_date` | DATE | Tidak | — | INDEX |
 | `starts_at` | DATETIME | Tidak | — | — |
 | `ends_at` | DATETIME | Tidak | — | — |
-| `queue_number` | INT UNSIGNED | Tidak | — | — |
+| `queue_number` | INT UNSIGNED | Ya | — | NULL sebelum pembayaran penuh tervalidasi; nomor diterbitkan pada BT-006 |
 | `service_name` | VARCHAR(255) | Tidak | — | Snapshot/kompatibilitas layanan utama |
 | `total` | INT UNSIGNED | Tidak | — | Total transaksi rupiah |
 | `payment_amount` | INT UNSIGNED | Tidak | — | Booking baru = total; bukan deposit |
