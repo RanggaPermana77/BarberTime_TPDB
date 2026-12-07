@@ -9,4 +9,5 @@ Route::prefix('api')->middleware('shop')->group(function () {
     Route::get('services', [BookingController::class, 'services']);
 });
 
-Route::get('/', fn () => view('app'));
+Route::get('/{path?}', fn () => view('app'))
+    ->where('path', '(?!api(?:/|$)).*');

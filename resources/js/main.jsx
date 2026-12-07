@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { api } from './api';
-import { Busy, Notice } from './components';
+import { Busy, Link, Notice } from './components';
 import SiteLayout from './SiteLayout';
 import Home from './pages/Home';
+import Catalogue from './pages/Catalogue';
 
 import '../css/app.css';
 import '../css/layout.css';
@@ -15,6 +16,9 @@ function App() {
     const [meta, setMeta] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+
+    const path = window.location.pathname
+        .replace(/^\/b\/[^/]+/, '') || '/';
 
     async function load() {
         setLoading(true);
@@ -56,25 +60,33 @@ function App() {
                 </Notice>
             </div>
         );
+    } else if (path === '/') {
+        content = <Home services={services} meta={meta} />;
+    } else if (path === '/layanan') {
+        content = <Catalogue services={services} />;
     } else {
         content = (
-            <>
-                {!meta.shop_active && (
-                    <div className="wrap">
-                        <Notice>
-                            Gerai ini belum menerima booking baru.
-                            Silakan hubungi pengelola.
-                        </Notice>
-                    </div>
-                )}
+            <section className="page wrap">
+                <h1>Halaman tidak ditemukan.</h1>
 
-                <Home services={services} meta={meta} />
-            </>
+                <Link className="button" href="/">
+                    Kembali ke beranda
+                </Link>
+            </section>
         );
     }
 
     return (
         <SiteLayout shopName={meta?.shop?.name}>
+            {!loading && meta && !meta.shop_active && (
+                <div className="wrap">
+                    <Notice>
+                        Gerai ini belum menerima booking baru.
+                        Silakan hubungi pengelola.
+                    </Notice>
+                </div>
+            )}
+
             {content}
         </SiteLayout>
     );

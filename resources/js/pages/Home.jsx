@@ -189,7 +189,7 @@ function VisitPreview({ services, meta }) {
     );
 }
 
-function ServiceList({ services }) {
+export function ServiceList({ services }) {
     if (!services.length) {
         return (
             <div className="empty-state">
