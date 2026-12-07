@@ -1,10 +1,17 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from './components';
 
 export default function SiteLayout({
     children,
     shopName = 'Waktunya tampil rapi.',
+    user = null,
+    onLogout,
+    logoutBusy = false,
 }) {
     const [menuOpen, setMenuOpen] = useState(false);
+
+    const path = window.location.pathname
+        .replace(/^\/b\/[^/]+/, '') || '/';
 
     useEffect(() => {
         function closeOnEscape(event) {
@@ -28,14 +35,14 @@ export default function SiteLayout({
 
             <header className="site-header">
                 <div className="wrap header-inner">
-                    <a
+                    <Link
                         className="wordmark"
                         href="/"
                         aria-label="Beranda BarberTime"
                     >
                         <span className="brand-name">BarberTime</span>
                         <small>{shopName}</small>
-                    </a>
+                    </Link>
 
                     <button
                         type="button"
@@ -45,6 +52,7 @@ export default function SiteLayout({
                         onClick={() => setMenuOpen(!menuOpen)}
                     >
                         {menuOpen ? 'Tutup' : 'Menu'}
+
                         <span aria-hidden="true">
                             {menuOpen ? '×' : '☰'}
                         </span>
@@ -57,22 +65,100 @@ export default function SiteLayout({
                             menuOpen ? 'navigation open' : 'navigation'
                         }
                     >
-                        <a href="/paket">Untuk pemilik barber</a>
-                        <a href="/layanan">Layanan</a>
-                        <a href="/booking">Booking</a>
+                        <Link href="/paket">
+                            Untuk pemilik barber
+                        </Link>
+
+                        <Link
+                            href="/layanan"
+                            aria-current={
+                                path === '/layanan' ? 'page' : undefined
+                            }
+                        >
+                            Layanan
+                        </Link>
+
+                        <Link
+                            href="/booking"
+                            aria-current={
+                                path === '/booking' ? 'page' : undefined
+                            }
+                        >
+                            Booking
+                        </Link>
+
+                        {user && (
+                            <>
+                                <Link
+                                    href="/riwayat"
+                                    aria-current={
+                                        path === '/riwayat'
+                                            ? 'page'
+                                            : undefined
+                                    }
+                                >
+                                    Booking saya
+                                </Link>
+
+                                <Link
+                                    href="/akun"
+                                    aria-current={
+                                        path === '/akun'
+                                            ? 'page'
+                                            : undefined
+                                    }
+                                >
+                                    Akun
+                                </Link>
+                            </>
+                        )}
+
+                        {user?.role === 'admin' && (
+                            <Link
+                                href="/admin"
+                                aria-current={
+                                    path === '/admin'
+                                        ? 'page'
+                                        : undefined
+                                }
+                            >
+                                Pengelola
+                            </Link>
+                        )}
 
                         <span className="nav-divider" />
 
-                        <a className="nav-auth" href="/masuk">
-                            Masuk
-                        </a>
+                        {user ? (
+                            <button
+                                type="button"
+                                className="text-button nav-auth"
+                                onClick={onLogout}
+                                disabled={logoutBusy}
+                            >
+                                {logoutBusy ? 'Mengeluarkan…' : 'Keluar'}
+                            </button>
+                        ) : (
+                            <>
+                                <Link
+                                    className="nav-auth"
+                                    href="/masuk"
+                                    aria-current={
+                                        path === '/masuk'
+                                            ? 'page'
+                                            : undefined
+                                    }
+                                >
+                                    Masuk
+                                </Link>
 
-                        <a
-                            className="button button-small"
-                            href="/daftar"
-                        >
-                            Buat akun
-                        </a>
+                                <Link
+                                    className="button button-small"
+                                    href="/daftar"
+                                >
+                                    Buat akun
+                                </Link>
+                            </>
+                        )}
                     </nav>
                 </div>
             </header>
@@ -83,18 +169,29 @@ export default function SiteLayout({
 
             <footer className="site-footer wrap">
                 <div>
-                    <a className="wordmark small" href="/">
+                    <Link className="wordmark small" href="/">
                         BarberTime
-                    </a>
+                    </Link>
+
                     <p>Waktu untuk tampil rapi.</p>
                 </div>
 
                 <div className="footer-links">
-                    <a href="/privasi">Privasi</a>
-                    <a href="/ketentuan">Ketentuan booking</a>
-                    <a href="/masuk?next=/admin">
+                    <Link href="/privasi">Privasi</Link>
+
+                    <Link href="/ketentuan">
+                        Ketentuan booking
+                    </Link>
+
+                    <Link
+                        href={
+                            user?.role === 'admin'
+                                ? '/admin'
+                                : '/masuk?next=/admin'
+                        }
+                    >
                         Akses pengelola
-                    </a>
+                    </Link>
                 </div>
             </footer>
         </>

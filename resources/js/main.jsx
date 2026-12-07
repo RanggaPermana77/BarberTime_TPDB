@@ -1,23 +1,27 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { api } from './api';
+import { api, shopHref } from './api';
 import { Busy, Link, Notice } from './components';
 import SiteLayout from './SiteLayout';
 import Home from './pages/Home';
 import Catalogue from './pages/Catalogue';
 import ServiceDetail from './pages/ServiceDetail';
+import AuthPage from './pages/AuthPage';
 
 import '../css/app.css';
 import '../css/layout.css';
 import '../css/home.css';
 import '../css/service-detail.css';
+import '../css/auth.css';
 
 function App() {
+    const [user, setUser] = useState(null);
     const [services, setServices] = useState([]);
     const [meta, setMeta] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [logoutBusy, setLogoutBusy] = useState(false);
 
     const path = window.location.pathname
         .replace(/^\/b\/[^/]+/, '') || '/';
@@ -27,11 +31,13 @@ function App() {
         setError('');
 
         try {
-            const [catalogue, settings] = await Promise.all([
+            const [session, catalogue, settings] = await Promise.all([
+                api('/session'),
                 api('/services'),
                 api('/meta'),
             ]);
 
+            setUser(session.user);
             setServices(catalogue.services);
             setMeta(settings);
         } catch (exception) {
@@ -45,6 +51,31 @@ function App() {
     useEffect(() => {
         load();
     }, []);
+
+    function authenticated(currentUser, next = '/') {
+        setUser(currentUser);
+
+        window.location.assign(shopHref(next));
+    }
+
+    async function logout() {
+        setLogoutBusy(true);
+        setError('');
+
+        try {
+            await api('/logout', {
+                method: 'POST',
+            });
+
+            setUser(null);
+
+            window.location.assign(shopHref('/'));
+        } catch (exception) {
+            setError(exception.message);
+        } finally {
+            setLogoutBusy(false);
+        }
+    }
 
     let content;
 
@@ -73,6 +104,15 @@ function App() {
                 services={services}
             />
         );
+    } else if (path === '/masuk' || path === '/daftar') {
+        content = (
+            <AuthPage
+                key={path}
+                register={path === '/daftar'}
+                user={user}
+                onAuthenticated={authenticated}
+            />
+        );
     } else {
         content = (
             <section className="page wrap">
@@ -86,7 +126,18 @@ function App() {
     }
 
     return (
-        <SiteLayout shopName={meta?.shop?.name}>
+        <SiteLayout
+            shopName={meta?.shop?.name}
+            user={user}
+            onLogout={logout}
+            logoutBusy={logoutBusy}
+        >
+            {!loading && meta && error && (
+                <div className="wrap">
+                    <Notice>{error}</Notice>
+                </div>
+            )}
+
             {!loading && meta && !meta.shop_active && (
                 <div className="wrap">
                     <Notice>
