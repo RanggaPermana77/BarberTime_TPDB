@@ -2,9 +2,20 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BookingController;
+use App\Http\Controllers\SubscriptionController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api')->middleware('shop')->group(function () {
+    Route::get(
+        'subscriptions/plans',
+        [SubscriptionController::class, 'plans']
+    );
+
+    Route::post(
+        'subscriptions/register',
+        [SubscriptionController::class, 'register']
+    )->middleware('throttle:5,1');
+
     Route::get('session', [AuthController::class, 'session']);
 
     Route::post('register', [AuthController::class, 'register'])
@@ -36,6 +47,11 @@ Route::prefix('api')->middleware('shop')->group(function () {
             'profile/password',
             [AuthController::class, 'password']
         )->middleware('throttle:10,1');
+
+        Route::get(
+            'subscriptions/current',
+            [SubscriptionController::class, 'current']
+        );
     });
 });
 

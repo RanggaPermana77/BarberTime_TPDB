@@ -4,12 +4,14 @@ import { createRoot } from 'react-dom/client';
 import { api, shopHref } from './api';
 import { Busy, Link, Notice } from './components';
 import SiteLayout from './SiteLayout';
+
 import Home from './pages/Home';
 import Catalogue from './pages/Catalogue';
 import ServiceDetail from './pages/ServiceDetail';
 import AuthPage from './pages/AuthPage';
 import Account from './pages/Account';
 import Recovery from './pages/Recovery';
+import Plans from './pages/Plans';
 
 import '../css/app.css';
 import '../css/layout.css';
@@ -17,17 +19,31 @@ import '../css/home.css';
 import '../css/service-detail.css';
 import '../css/auth.css';
 import '../css/account.css';
+import '../css/subscription.css';
 
 function App() {
     const [user, setUser] = useState(null);
     const [services, setServices] = useState([]);
     const [meta, setMeta] = useState(null);
+
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [logoutBusy, setLogoutBusy] = useState(false);
 
-    const path = window.location.pathname
-        .replace(/^\/b\/[^/]+/, '') || '/';
+    const path =
+        window.location.pathname.replace(/^\/b\/[^/]+/, '') || '/';
+
+    const ownerPages = [
+        '/paket',
+        '/daftar-gerai',
+        '/langganan',
+        '/pembayaran-langganan',
+        '/admin',
+    ];
+
+    const isOwnerPage = ownerPages.some(
+        (page) => path === page || path.startsWith(`${page}/`)
+    );
 
     async function load() {
         setLoading(true);
@@ -43,9 +59,13 @@ function App() {
             setUser(session.user);
             setServices(catalogue.services);
             setMeta(settings);
-        } catch (exception) {
+        } catch (requestError) {
             setMeta(null);
-            setError(exception.message);
+
+            setError(
+                requestError.message ||
+                    'Data belum berhasil dimuat. Silakan coba kembali.'
+            );
         } finally {
             setLoading(false);
         }
@@ -55,8 +75,8 @@ function App() {
         load();
     }, []);
 
-    function authenticated(currentUser, next = '/') {
-        setUser(currentUser);
+    function authenticated(authenticatedUser, next = '/') {
+        setUser(authenticatedUser);
         window.location.assign(shopHref(next));
     }
 
@@ -71,8 +91,11 @@ function App() {
 
             setUser(null);
             window.location.assign(shopHref('/'));
-        } catch (exception) {
-            setError(exception.message);
+        } catch (requestError) {
+            setError(
+                requestError.message ||
+                    'Belum berhasil keluar. Silakan coba kembali.'
+            );
         } finally {
             setLogoutBusy(false);
         }
@@ -82,26 +105,33 @@ function App() {
 
     if (loading) {
         content = (
-            <div className="page wrap">
+            <div className="wrap page">
                 <Busy />
             </div>
         );
     } else if (!meta) {
         content = (
-            <div className="page wrap">
+            <div className="wrap page">
                 <Notice retry={load}>
-                    {error}
+                    {error || 'Data halaman belum tersedia.'}
                 </Notice>
             </div>
         );
     } else if (path === '/') {
-        content = <Home services={services} meta={meta} />;
+        content = (
+            <Home
+                services={services}
+                meta={meta}
+            />
+        );
+    } else if (path === '/paket') {
+        content = <Plans user={user} />;
     } else if (path === '/layanan') {
         content = <Catalogue services={services} />;
     } else if (/^\/layanan\/\d+$/.test(path)) {
         content = (
             <ServiceDetail
-                id={path.split('/')[2]}
+                id={Number(path.split('/')[2])}
                 services={services}
             />
         );
@@ -123,8 +153,8 @@ function App() {
             />
         );
     } else if (
-        path === '/lupa-kata-sandi'
-        || path === '/kata-sandi-baru'
+        path === '/lupa-kata-sandi' ||
+        path === '/kata-sandi-baru'
     ) {
         content = (
             <Recovery
@@ -135,10 +165,15 @@ function App() {
         );
     } else {
         content = (
-            <section className="page wrap">
-                <h1>Halaman tidak ditemukan.</h1>
+            <section className="wrap page">
+                <h1>Halaman belum tersedia</h1>
 
-                <Link className="button" href="/">
+                <p>
+                    Halaman yang kamu tuju belum tersedia atau alamatnya
+                    tidak ditemukan.
+                </p>
+
+                <Link href="/">
                     Kembali ke beranda
                 </Link>
             </section>
@@ -158,14 +193,17 @@ function App() {
                 </div>
             )}
 
-            {!loading && meta && !meta.shop_active && (
-                <div className="wrap">
-                    <Notice>
-                        Gerai ini belum menerima booking baru.
-                        Silakan hubungi pengelola.
-                    </Notice>
-                </div>
-            )}
+            {!loading &&
+                meta &&
+                !meta.shop_active &&
+                !isOwnerPage && (
+                    <div className="wrap">
+                        <Notice>
+                            Gerai ini belum menerima booking baru.
+                            Silakan hubungi pengelola.
+                        </Notice>
+                    </div>
+                )}
 
             {content}
         </SiteLayout>
