@@ -33,4 +33,3 @@ Pengguna melaporkan seluruh skenario berikut berhasil:
 - Session menggunakan driver file; tidak mengklaim logout
   seluruh perangkat setelah perubahan password.
 - Tidak ada perubahan schema database.
-- Bagian ini belum termasuk enam fitur sprint khusus RPL.
