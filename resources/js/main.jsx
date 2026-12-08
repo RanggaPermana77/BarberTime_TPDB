@@ -9,6 +9,7 @@ import Catalogue from './pages/Catalogue';
 import ServiceDetail from './pages/ServiceDetail';
 import AuthPage from './pages/AuthPage';
 import Account from './pages/Account';
+import Recovery from './pages/Recovery';
 
 import '../css/app.css';
 import '../css/layout.css';
@@ -56,7 +57,6 @@ function App() {
 
     function authenticated(currentUser, next = '/') {
         setUser(currentUser);
-
         window.location.assign(shopHref(next));
     }
 
@@ -70,7 +70,6 @@ function App() {
             });
 
             setUser(null);
-
             window.location.assign(shopHref('/'));
         } catch (exception) {
             setError(exception.message);
@@ -121,6 +120,17 @@ function App() {
                 key={user?.id || 'guest'}
                 user={user}
                 onUserUpdated={setUser}
+            />
+        );
+    } else if (
+        path === '/lupa-kata-sandi'
+        || path === '/kata-sandi-baru'
+    ) {
+        content = (
+            <Recovery
+                key={path}
+                reset={path === '/kata-sandi-baru'}
+                meta={meta}
             />
         );
     } else {

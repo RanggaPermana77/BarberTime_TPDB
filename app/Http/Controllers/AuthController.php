@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -211,6 +213,75 @@ class AuthController extends Controller
         return response()->json([
             'message' => 'Kata sandi berhasil diperbarui.',
             'csrf' => csrf_token(),
+        ]);
+    }
+
+    public function forgotPassword(Request $request): JsonResponse
+    {
+        $this->normalizeEmail($request);
+
+        $data = $request->validate(
+            [
+                'email' => 'required|string|email|max:255',
+            ],
+            $this->validationMessages(),
+            [
+                'email' => 'Email',
+            ]
+        );
+
+        Password::sendResetLink($data);
+
+        return response()->json([
+            'message' => 'Jika email terdaftar, tautan pemulihan akan diproses.',
+        ]);
+    }
+
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $this->normalizeEmail($request);
+
+        $data = $request->validate(
+            [
+                'token' => 'required|string',
+                'email' => 'required|string|email|max:255',
+                'password' => 'required|string|min:8|max:128|confirmed',
+            ],
+            $this->validationMessages(),
+            [
+                'token' => 'Token pemulihan',
+                'email' => 'Email',
+                'password' => 'Kata sandi baru',
+            ]
+        );
+
+        $status = Password::reset(
+            $data,
+            function (User $user, string $password): void {
+                $user->forceFill([
+                    'password' => $password,
+                    'remember_token' => Str::random(60),
+                ])->save();
+
+                if (config('session.driver') === 'database') {
+                    DB::connection(config('session.connection'))
+                        ->table(config('session.table', 'sessions'))
+                        ->where('user_id', $user->id)
+                        ->delete();
+                }
+
+                event(new PasswordReset($user));
+            }
+        );
+
+        if ($status !== Password::PASSWORD_RESET) {
+            throw ValidationException::withMessages([
+                'email' => 'Tautan tidak valid atau sudah kedaluwarsa. Minta tautan pemulihan baru.',
+            ]);
+        }
+
+        return response()->json([
+            'message' => 'Kata sandi berhasil disimpan. Silakan masuk dengan kata sandi baru.',
         ]);
     }
 
