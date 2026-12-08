@@ -30,6 +30,5 @@ Pengguna melaporkan seluruh skenario berikut berhasil:
 ## Batas pemeriksaan
 - Pengujian dilakukan manual pada lingkungan lokal.
 - Pengujian otomatis dan mobile belum dicatat pada tahap ini.
-- Session menggunakan driver file; tidak mengklaim logout
-  seluruh perangkat setelah perubahan password.
+- Session menggunakan driver file; tidak mengklaim logout seluruh perangkat setelah perubahan password.
 - Tidak ada perubahan schema database.
