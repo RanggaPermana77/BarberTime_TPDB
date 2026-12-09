@@ -12,6 +12,7 @@ import AuthPage from './pages/AuthPage';
 import Account from './pages/Account';
 import Recovery from './pages/Recovery';
 import Plans from './pages/Plans';
+import ShopRegistration from './pages/ShopRegistration';
 
 import '../css/app.css';
 import '../css/layout.css';
@@ -20,6 +21,7 @@ import '../css/service-detail.css';
 import '../css/auth.css';
 import '../css/account.css';
 import '../css/subscription.css';
+import '../css/shop-registration.css';
 
 function App() {
     const [user, setUser] = useState(null);
@@ -126,6 +128,13 @@ function App() {
         );
     } else if (path === '/paket') {
         content = <Plans user={user} />;
+    } else if (path === '/daftar-gerai') {
+        content = (
+            <ShopRegistration
+                user={user}
+                onRegistered={setUser}
+            />
+        );
     } else if (path === '/layanan') {
         content = <Catalogue services={services} />;
     } else if (/^\/layanan\/\d+$/.test(path)) {
@@ -169,8 +178,8 @@ function App() {
                 <h1>Halaman belum tersedia</h1>
 
                 <p>
-                    Halaman yang kamu tuju belum tersedia atau alamatnya
-                    tidak ditemukan.
+                    Halaman yang kamu tuju belum tersedia atau
+                    alamatnya tidak ditemukan.
                 </p>
 
                 <Link href="/">
