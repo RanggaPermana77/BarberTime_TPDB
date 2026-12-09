@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\SubscriptionController;
+use App\Http\Controllers\SubscriptionVerificationController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api')->middleware('shop')->group(function () {
@@ -80,6 +81,13 @@ Route::prefix('api')->middleware('shop')->group(function () {
         Route::post(
             'subscriptions/invoices/{invoiceId}/payment',
             [SubscriptionController::class, 'payment']
+        )
+            ->whereNumber('invoiceId')
+            ->middleware('throttle:10,1');
+
+        Route::post(
+            'subscriptions/invoices/{invoiceId}/check-payment',
+            SubscriptionVerificationController::class
         )
             ->whereNumber('invoiceId')
             ->middleware('throttle:10,1');
