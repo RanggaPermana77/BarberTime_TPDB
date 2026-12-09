@@ -226,120 +226,118 @@ class SubscriptionController extends Controller
     }
 
     public function payment(
-        Request $request,
-        int $invoiceId,
-        MidtransService $midtrans
-    ): JsonResponse {
-        $shop = $this->ownerShop($request);
+    Request $request,
+    int $invoiceId,
+    MidtransService $midtrans
+): JsonResponse {
+    $shop = $this->ownerShop($request);
 
-        try {
-            $result = DB::transaction(function () use (
-                $request,
-                $shop,
-                $invoiceId,
-                $midtrans
-            ) {
-                Shop::whereKey($shop->id)
-                    ->lockForUpdate()
-                    ->firstOrFail();
+    $result = DB::transaction(function () use (
+        $request,
+        $shop,
+        $invoiceId,
+        $midtrans
+    ) {
+        Shop::whereKey($shop->id)
+            ->lockForUpdate()
+            ->firstOrFail();
 
-                // Pembatasan shop_id wajib dilakukan di backend.
-                $invoice = SubscriptionInvoice::where(
-                    'shop_id',
-                    $shop->id
-                )
-                    ->whereKey($invoiceId)
-                    ->lockForUpdate()
-                    ->firstOrFail();
+        // Invoice gerai lain harus menghasilkan 404.
+        $invoice = SubscriptionInvoice::where(
+            'shop_id',
+            $shop->id
+        )
+            ->whereKey($invoiceId)
+            ->lockForUpdate()
+            ->firstOrFail();
 
-                abort_unless(
-                    $invoice->status === 'pending',
-                    409,
-                    'Invoice ini tidak sedang menunggu pembayaran.'
-                );
+        abort_unless(
+            $invoice->status === 'pending',
+            409,
+            'Invoice ini tidak sedang menunggu pembayaran.'
+        );
 
-                abort_if(
-                    ! $invoice->expires_at
-                    || $invoice->expires_at->lessThanOrEqualTo(now()),
-                    409,
-                    'Batas pembayaran invoice sudah terlewati. Siapkan invoice baru.'
-                );
+        abort_if(
+            ! $invoice->expires_at
+            || $invoice->expires_at->lessThanOrEqualTo(now()),
+            409,
+            'Batas pembayaran invoice sudah terlewati. Siapkan invoice baru.'
+        );
 
-                abort_unless(
-                    (int) $invoice->amount > 0,
-                    422,
-                    'Jumlah tagihan invoice tidak valid.'
-                );
+        abort_unless(
+            (int) $invoice->amount > 0,
+            422,
+            'Jumlah tagihan invoice tidak valid.'
+        );
 
-                // Permintaan ulang menggunakan token yang sudah tersimpan.
-                if ($invoice->snap_token) {
-                    return [
-                        'invoice' => $invoice,
-                        'redirect_url' =>
-                            'https://app.sandbox.midtrans.com/snap/v2/vtweb/'
-                            .rawurlencode($invoice->snap_token),
-                    ];
-                }
-
-                $user = $request->user();
-
-                $transaction = $midtrans->createTransaction([
-                    'transaction_details' => [
-                        'order_id' => $invoice->code,
-                        'gross_amount' => (int) $invoice->amount,
-                    ],
-                    'item_details' => [
-                        [
-                            'id' => 'BARBERTIME-GERAI',
-                            'price' => (int) $invoice->amount,
-                            'quantity' => 1,
-                            'name' => 'Paket Gerai BarberTime 1 Bulan',
-                        ],
-                    ],
-                    'customer_details' => [
-                        'first_name' => Str::limit(
-                            $user->name,
-                            50,
-                            ''
-                        ),
-                        'email' => $user->email,
-                        'phone' => $user->phone,
-                    ],
-                    'credit_card' => [
-                        'secure' => true,
-                    ],
-                    'expiry' => [
-                        'start_time' => $invoice->expires_at
-                            ->copy()
-                            ->subMinutes(30)
-                            ->format('Y-m-d H:i:s O'),
-                        'unit' => 'minutes',
-                        'duration' => 30,
-                    ],
-                ]);
-
-                $invoice->forceFill([
-                    'snap_token' => $transaction['token'],
-                ])->save();
-
-                return [
-                    'invoice' => $invoice->fresh(),
-                    'redirect_url' => $transaction['redirect_url'],
-                ];
-            });
-        } catch (RuntimeException $exception) {
-            return response()->json([
-                'message' => $exception->getMessage(),
-            ], 502);
+        if ($invoice->snap_token) {
+            return [
+                'invoice' => $invoice,
+                'redirect_url' =>
+                    'https://app.sandbox.midtrans.com/snap/v2/vtweb/'
+                    .rawurlencode($invoice->snap_token),
+            ];
         }
 
-        return response()->json([
-            'message' => 'Transaksi pembayaran Sandbox berhasil disiapkan.',
-            'invoice' => $result['invoice'],
-            'redirect_url' => $result['redirect_url'],
-        ]);
-    }
+        $user = $request->user();
 
+        // Hanya kegagalan layanan Midtrans yang diubah menjadi 502.
+        // Exception 404 dan validasi invoice tidak ditangkap di sini.
+        try {
+            $transaction = $midtrans->createTransaction([
+                'transaction_details' => [
+                    'order_id' => $invoice->code,
+                    'gross_amount' => (int) $invoice->amount,
+                ],
+                'item_details' => [
+                    [
+                        'id' => 'BARBERTIME-GERAI',
+                        'price' => (int) $invoice->amount,
+                        'quantity' => 1,
+                        'name' => 'Paket Gerai BarberTime 1 Bulan',
+                    ],
+                ],
+                'customer_details' => [
+                    'first_name' => Str::limit(
+                        $user->name,
+                        50,
+                        ''
+                    ),
+                    'email' => $user->email,
+                    'phone' => $user->phone,
+                ],
+                'credit_card' => [
+                    'secure' => true,
+                ],
+                'expiry' => [
+                    'start_time' => $invoice->expires_at
+                        ->copy()
+                        ->subMinutes(30)
+                        ->format('Y-m-d H:i:s O'),
+                    'unit' => 'minutes',
+                    'duration' => 30,
+                ],
+            ]);
+        } catch (RuntimeException $exception) {
+            abort(502, $exception->getMessage());
+        }
+
+        $invoice->forceFill([
+            'snap_token' => $transaction['token'],
+        ])->save();
+
+        return [
+            'invoice' => $invoice->fresh(),
+            'redirect_url' => $transaction['redirect_url'],
+        ];
+    });
+
+    return response()->json([
+        'message' => 'Transaksi pembayaran Sandbox berhasil disiapkan.',
+        'invoice' => $result['invoice'],
+        'redirect_url' => $result['redirect_url'],
+    ]);
+}
     private function ownerShop(Request $request): Shop
     {
         $user = $request->user();
