@@ -13,6 +13,7 @@ import Account from './pages/Account';
 import Recovery from './pages/Recovery';
 import Plans from './pages/Plans';
 import ShopRegistration from './pages/ShopRegistration';
+import Subscription from './pages/Subscription';
 
 import '../css/app.css';
 import '../css/layout.css';
@@ -22,6 +23,7 @@ import '../css/auth.css';
 import '../css/account.css';
 import '../css/subscription.css';
 import '../css/shop-registration.css';
+import '../css/subscription-current.css';
 
 function App() {
     const [user, setUser] = useState(null);
@@ -135,6 +137,8 @@ function App() {
                 onRegistered={setUser}
             />
         );
+    } else if (path === '/langganan') {
+        content = <Subscription user={user} />;
     } else if (path === '/layanan') {
         content = <Catalogue services={services} />;
     } else if (/^\/layanan\/\d+$/.test(path)) {

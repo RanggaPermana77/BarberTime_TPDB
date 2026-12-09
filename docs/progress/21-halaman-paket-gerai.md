@@ -1,5 +1,7 @@
 # 21. Halaman Informasi Paket Gerai
 
+Tanggal: 2026-12-09
+
 ## Fitur terkait
 BT-016 – Aktivasi dan Perpanjangan Paket Gerai.
 

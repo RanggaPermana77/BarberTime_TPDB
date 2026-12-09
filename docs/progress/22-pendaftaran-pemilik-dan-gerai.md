@@ -1,5 +1,7 @@
 # 22. Pendaftaran Pemilik dan Gerai
 
+Tanggal: 2026-12-09
+
 ## Fitur terkait
 BT-017 – Pendaftaran Owner dan Gerai.
 

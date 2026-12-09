@@ -1,0 +1,236 @@
+.sl-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 24px 0;
+}
+
+.sl-heading h1 {
+    font-size: clamp(36px, 4vw, 54px);
+}
+
+.sl-heading p {
+    max-width: 620px;
+}
+
+.sl-refresh {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 12px 18px;
+    border: 1px solid var(--ink);
+    border-radius: 3px;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.sl-refresh:hover {
+    background: var(--green-soft, #e9efdd);
+}
+
+.sl-refresh:focus-visible,
+.sl-table-scroll:focus-visible {
+    outline: 2px solid var(--orange);
+    outline-offset: 4px;
+}
+
+.sl-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 28px;
+}
+
+.sl-panel-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.sl-panel-heading h2 {
+    margin: 0;
+}
+
+.sl-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 10px;
+    border: 1px solid;
+    border-radius: 3px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.sl-badge-active {
+    border-color: #b6cbb6;
+    background: #edf5e9;
+    color: #244c31;
+}
+
+.sl-badge-inactive {
+    border-color: #d9b5a5;
+    background: #fff0e9;
+    color: #8d3d23;
+}
+
+.sl-details {
+    margin: 24px 0;
+}
+
+.sl-details > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: 16px;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.sl-details dt {
+    color: var(--muted);
+}
+
+.sl-details dd {
+    margin: 0;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+}
+
+.sl-break {
+    overflow-wrap: anywhere;
+}
+
+.sl-invoices {
+    margin-top: 48px;
+}
+
+.sl-section-heading {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 16px;
+}
+
+.sl-section-heading h2 {
+    margin-bottom: 0;
+}
+
+.sl-table-scroll {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: #fff;
+}
+
+.sl-table {
+    width: 100%;
+    min-width: 960px;
+    border-collapse: collapse;
+}
+
+.sl-table th,
+.sl-table td {
+    padding: 16px;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink);
+    font-size: 13px;
+    line-height: 1.7;
+    text-align: left;
+    vertical-align: top;
+}
+
+.sl-table thead th {
+    background: var(--green-soft, #e9efdd);
+    font-weight: 600;
+}
+
+.sl-table tbody th {
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.sl-table tbody tr:last-child th,
+.sl-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.sl-invoice-status {
+    display: block;
+}
+
+.sl-deadline {
+    display: block;
+    margin-top: 6px;
+    color: #a83e20;
+    font-size: 11px;
+}
+
+.sl-period {
+    display: block;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.sl-next {
+    margin-top: 32px;
+    padding: 24px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--green-soft, #e9efdd);
+    font-size: 14px;
+    line-height: 1.7;
+}
+
+.sl-next p {
+    margin-bottom: 0;
+}
+
+.sl-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+@media (max-width: 850px) {
+    .sl-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .sl-heading {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 12px;
+    }
+}
+
+@media (max-width: 560px) {
+    .sl-details > div {
+        grid-template-columns: 1fr;
+        gap: 6px;
+    }
+
+    .sl-section-heading {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .sl-section-heading p {
+        margin-top: 0;
+    }
+
+    .sl-next {
+        padding: 20px;
+    }
+}
