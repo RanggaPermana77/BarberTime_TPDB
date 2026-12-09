@@ -6,12 +6,14 @@ use App\Models\OperationalSchedule;
 use App\Models\Shop;
 use App\Models\SubscriptionInvoice;
 use App\Models\User;
+use App\Services\MidtransService;
 use App\Services\ShopContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 class SubscriptionController extends Controller
 {
@@ -154,20 +156,14 @@ class SubscriptionController extends Controller
 
     public function current(Request $request): JsonResponse
     {
-        $user = $request->user();
-
-        abort_unless(
-            $user && $user->role === 'admin' && $user->shop_id,
-            403,
-            'Halaman langganan hanya untuk pengelola gerai.'
-        );
-
-        $shop = Shop::findOrFail($user->shop_id);
+        $shop = $this->ownerShop($request);
 
         $invoices = SubscriptionInvoice::where(
             'shop_id',
             $shop->id
-        )->latest()->get();
+        )
+            ->orderByDesc('id')
+            ->get();
 
         return response()->json([
             'shop' => $shop,
@@ -176,6 +172,185 @@ class SubscriptionController extends Controller
             'price' => (int) config('barbertime.subscription_price', 99000),
             'demo' => $this->demoEnabled(),
         ]);
+    }
+
+    public function createInvoice(Request $request): JsonResponse
+    {
+        $shop = $this->ownerShop($request);
+
+        $invoice = DB::transaction(function () use ($shop) {
+            // Mengurutkan permintaan pembuatan invoice
+            // untuk gerai yang sama.
+            Shop::whereKey($shop->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $existing = SubscriptionInvoice::where(
+                'shop_id',
+                $shop->id
+            )
+                ->where('status', 'pending')
+                ->where('expires_at', '>', now())
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing) {
+                return $existing;
+            }
+
+            $amount = (int) config(
+                'barbertime.subscription_price',
+                99000
+            );
+
+            abort_unless(
+                $amount > 0,
+                422,
+                'Harga paket belum dikonfigurasi dengan benar.'
+            );
+
+            return SubscriptionInvoice::create([
+                'shop_id' => $shop->id,
+                'code' => 'SUB-'.Str::upper(Str::random(16)),
+                'amount' => $amount,
+                'status' => 'pending',
+                'expires_at' => now()->addMinutes(30),
+            ]);
+        });
+
+        return response()->json([
+            'message' => 'Invoice pembayaran siap digunakan.',
+            'invoice' => $invoice,
+        ]);
+    }
+
+    public function payment(
+        Request $request,
+        int $invoiceId,
+        MidtransService $midtrans
+    ): JsonResponse {
+        $shop = $this->ownerShop($request);
+
+        try {
+            $result = DB::transaction(function () use (
+                $request,
+                $shop,
+                $invoiceId,
+                $midtrans
+            ) {
+                Shop::whereKey($shop->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                // Pembatasan shop_id wajib dilakukan di backend.
+                $invoice = SubscriptionInvoice::where(
+                    'shop_id',
+                    $shop->id
+                )
+                    ->whereKey($invoiceId)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                abort_unless(
+                    $invoice->status === 'pending',
+                    409,
+                    'Invoice ini tidak sedang menunggu pembayaran.'
+                );
+
+                abort_if(
+                    ! $invoice->expires_at
+                    || $invoice->expires_at->lessThanOrEqualTo(now()),
+                    409,
+                    'Batas pembayaran invoice sudah terlewati. Siapkan invoice baru.'
+                );
+
+                abort_unless(
+                    (int) $invoice->amount > 0,
+                    422,
+                    'Jumlah tagihan invoice tidak valid.'
+                );
+
+                // Permintaan ulang menggunakan token yang sudah tersimpan.
+                if ($invoice->snap_token) {
+                    return [
+                        'invoice' => $invoice,
+                        'redirect_url' =>
+                            'https://app.sandbox.midtrans.com/snap/v2/vtweb/'
+                            .rawurlencode($invoice->snap_token),
+                    ];
+                }
+
+                $user = $request->user();
+
+                $transaction = $midtrans->createTransaction([
+                    'transaction_details' => [
+                        'order_id' => $invoice->code,
+                        'gross_amount' => (int) $invoice->amount,
+                    ],
+                    'item_details' => [
+                        [
+                            'id' => 'BARBERTIME-GERAI',
+                            'price' => (int) $invoice->amount,
+                            'quantity' => 1,
+                            'name' => 'Paket Gerai BarberTime 1 Bulan',
+                        ],
+                    ],
+                    'customer_details' => [
+                        'first_name' => Str::limit(
+                            $user->name,
+                            50,
+                            ''
+                        ),
+                        'email' => $user->email,
+                        'phone' => $user->phone,
+                    ],
+                    'credit_card' => [
+                        'secure' => true,
+                    ],
+                    'expiry' => [
+                        'start_time' => $invoice->expires_at
+                            ->copy()
+                            ->subMinutes(30)
+                            ->format('Y-m-d H:i:s O'),
+                        'unit' => 'minutes',
+                        'duration' => 30,
+                    ],
+                ]);
+
+                $invoice->forceFill([
+                    'snap_token' => $transaction['token'],
+                ])->save();
+
+                return [
+                    'invoice' => $invoice->fresh(),
+                    'redirect_url' => $transaction['redirect_url'],
+                ];
+            });
+        } catch (RuntimeException $exception) {
+            return response()->json([
+                'message' => $exception->getMessage(),
+            ], 502);
+        }
+
+        return response()->json([
+            'message' => 'Transaksi pembayaran Sandbox berhasil disiapkan.',
+            'invoice' => $result['invoice'],
+            'redirect_url' => $result['redirect_url'],
+        ]);
+    }
+
+    private function ownerShop(Request $request): Shop
+    {
+        $user = $request->user();
+
+        abort_unless(
+            $user && $user->role === 'admin' && $user->shop_id,
+            403,
+            'Halaman langganan hanya untuk pengelola gerai.'
+        );
+
+        return Shop::findOrFail($user->shop_id);
     }
 
     private function demoEnabled(): bool

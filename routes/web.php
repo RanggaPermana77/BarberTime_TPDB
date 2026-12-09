@@ -16,13 +16,20 @@ Route::prefix('api')->middleware('shop')->group(function () {
         [SubscriptionController::class, 'register']
     )->middleware('throttle:5,1');
 
-    Route::get('session', [AuthController::class, 'session']);
+    Route::get(
+        'session',
+        [AuthController::class, 'session']
+    );
 
-    Route::post('register', [AuthController::class, 'register'])
-        ->middleware('throttle:10,1');
+    Route::post(
+        'register',
+        [AuthController::class, 'register']
+    )->middleware('throttle:10,1');
 
-    Route::post('login', [AuthController::class, 'login'])
-        ->middleware('throttle:12,1');
+    Route::post(
+        'login',
+        [AuthController::class, 'login']
+    )->middleware('throttle:12,1');
 
     Route::post(
         'forgot-password',
@@ -34,14 +41,26 @@ Route::prefix('api')->middleware('shop')->group(function () {
         [AuthController::class, 'resetPassword']
     )->middleware('throttle:10,1');
 
-    Route::get('meta', [BookingController::class, 'meta']);
+    Route::get(
+        'meta',
+        [BookingController::class, 'meta']
+    );
 
-    Route::get('services', [BookingController::class, 'services']);
+    Route::get(
+        'services',
+        [BookingController::class, 'services']
+    );
 
     Route::middleware('auth')->group(function () {
-        Route::post('logout', [AuthController::class, 'logout']);
+        Route::post(
+            'logout',
+            [AuthController::class, 'logout']
+        );
 
-        Route::patch('profile', [AuthController::class, 'profile']);
+        Route::patch(
+            'profile',
+            [AuthController::class, 'profile']
+        );
 
         Route::put(
             'profile/password',
@@ -52,6 +71,18 @@ Route::prefix('api')->middleware('shop')->group(function () {
             'subscriptions/current',
             [SubscriptionController::class, 'current']
         );
+
+        Route::post(
+            'subscriptions/invoices',
+            [SubscriptionController::class, 'createInvoice']
+        )->middleware('throttle:10,1');
+
+        Route::post(
+            'subscriptions/invoices/{invoiceId}/payment',
+            [SubscriptionController::class, 'payment']
+        )
+            ->whereNumber('invoiceId')
+            ->middleware('throttle:10,1');
     });
 });
 
