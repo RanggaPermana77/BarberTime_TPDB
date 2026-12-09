@@ -34,13 +34,13 @@ function invoiceStatus(status) {
 }
 
 function deadlinePassed(invoice) {
-    if (invoice.status !== 'pending' || !invoice.expires_at) {
-        return false;
+    if (!invoice.expires_at) {
+        return true;
     }
 
     const deadline = new Date(invoice.expires_at).getTime();
 
-    return Number.isFinite(deadline) && deadline <= Date.now();
+    return !Number.isFinite(deadline) || deadline <= Date.now();
 }
 
 export default function Subscription({ user }) {
@@ -49,7 +49,27 @@ export default function Subscription({ user }) {
     const [error, setError] = useState('');
     const [forbidden, setForbidden] = useState(false);
 
+    const [actionError, setActionError] = useState('');
+    const [message, setMessage] = useState('');
+    const [busyAction, setBusyAction] = useState('');
+
     const isOwner = user?.role === 'admin';
+    const busy = Boolean(busyAction);
+
+    async function fetchSubscription() {
+        const response = await api('/subscriptions/current');
+
+        if (
+            !response.shop ||
+            !Array.isArray(response.invoices)
+        ) {
+            throw new Error(
+                'Informasi langganan yang diterima belum lengkap.'
+            );
+        }
+
+        return response;
+    }
 
     async function loadSubscription() {
         if (!isOwner) {
@@ -61,21 +81,10 @@ export default function Subscription({ user }) {
         setForbidden(false);
 
         try {
-            const response = await api('/subscriptions/current');
-
-            if (
-                !response.shop ||
-                !Array.isArray(response.invoices)
-            ) {
-                throw new Error(
-                    'Informasi langganan yang diterima belum lengkap.'
-                );
-            }
-
+            const response = await fetchSubscription();
             setData(response);
         } catch (requestError) {
             setData(null);
-
             setForbidden(requestError.status === 403);
 
             setError(
@@ -94,6 +103,108 @@ export default function Subscription({ user }) {
             loadSubscription();
         }
     }, [user?.id, user?.role]);
+
+    async function openPayment(invoiceId = null) {
+        if (busy) {
+            return;
+        }
+
+        setBusyAction(
+            invoiceId ? `pay-${invoiceId}` : 'prepare-payment'
+        );
+
+        setActionError('');
+        setMessage('');
+
+        try {
+            let targetId = invoiceId;
+
+            if (!targetId) {
+                const prepared = await api(
+                    '/subscriptions/invoices',
+                    {
+                        method: 'POST',
+                        body: {},
+                    }
+                );
+
+                targetId = prepared.invoice?.id;
+
+                if (!targetId) {
+                    throw new Error(
+                        'Invoice pembayaran belum berhasil disiapkan.'
+                    );
+                }
+            }
+
+            const payment = await api(
+                `/subscriptions/invoices/${targetId}/payment`,
+                {
+                    method: 'POST',
+                    body: {},
+                }
+            );
+
+            if (typeof payment.redirect_url !== 'string') {
+                throw new Error(
+                    'Alamat pembayaran belum tersedia.'
+                );
+            }
+
+            const paymentUrl = new URL(payment.redirect_url);
+
+            if (
+                paymentUrl.protocol !== 'https:' ||
+                paymentUrl.hostname !== 'app.sandbox.midtrans.com'
+            ) {
+                throw new Error(
+                    'Alamat pembayaran Sandbox tidak sesuai.'
+                );
+            }
+
+            window.location.assign(paymentUrl.href);
+        } catch (requestError) {
+            setActionError(
+                requestError.message ||
+                    'Pembayaran belum berhasil disiapkan.'
+            );
+        } finally {
+            setBusyAction('');
+        }
+    }
+
+    async function checkPayment(invoiceId) {
+        if (busy) {
+            return;
+        }
+
+        setBusyAction(`check-${invoiceId}`);
+        setActionError('');
+        setMessage('');
+
+        try {
+            const result = await api(
+                `/subscriptions/invoices/${invoiceId}/check-payment`,
+                {
+                    method: 'POST',
+                    body: {},
+                }
+            );
+
+            setMessage(result.message);
+
+            // Hasil perubahan dibaca kembali dari backend.
+            const current = await fetchSubscription();
+            setData(current);
+        } catch (requestError) {
+            setActionError(
+                requestError.message ||
+                    'Status pembayaran belum berhasil diperiksa.'
+            );
+        } finally {
+            setBusyAction('');
+        }
+    }
 
     if (!user) {
         return (
@@ -170,6 +281,18 @@ export default function Subscription({ user }) {
     const { shop, invoices } = data;
     const active = data.active === true;
 
+    const payableInvoice = invoices.find(
+        (invoice) =>
+            invoice.status === 'pending' &&
+            !deadlinePassed(invoice)
+    );
+
+    const paymentButtonLabel = payableInvoice
+        ? 'Lanjutkan pembayaran'
+        : active
+            ? 'Perpanjang paket satu bulan'
+            : 'Bayar paket & aktifkan gerai';
+
     return (
         <div className="wrap sb sl">
             <header className="sl-heading">
@@ -189,11 +312,27 @@ export default function Subscription({ user }) {
                 <button
                     className="sl-refresh"
                     type="button"
+                    disabled={busy}
                     onClick={loadSubscription}
                 >
                     Muat ulang data
                 </button>
             </header>
+
+            {actionError && (
+                <div className="sl-action-notice">
+                    <Notice>{actionError}</Notice>
+                </div>
+            )}
+
+            {message && (
+                <div
+                    className="sl-feedback"
+                    role="status"
+                >
+                    {message}
+                </div>
+            )}
 
             <div className="sl-grid">
                 <section
@@ -216,6 +355,7 @@ export default function Subscription({ user }) {
 
                         <div>
                             <dt>Halaman gerai</dt>
+
                             <dd className="sl-break">
                                 <Link
                                     className="sb-link"
@@ -236,6 +376,7 @@ export default function Subscription({ user }) {
                 <section
                     className="sb-panel"
                     aria-labelledby="subscription-package"
+                    aria-busy={busy}
                 >
                     <div className="sl-panel-heading">
                         <h2 id="subscription-package">
@@ -284,16 +425,39 @@ export default function Subscription({ user }) {
 
                         <p>
                             {active
-                                ? 'Periksa masa berlaku paket sebelum melakukan perpanjangan.'
-                                : 'Aktivasi paket memerlukan pembayaran yang berhasil tervalidasi.'}
+                                ? 'Perpanjangan menambahkan satu bulan setelah masa aktif yang masih tersisa.'
+                                : 'Masa aktif ditambahkan setelah pembayaran berhasil diverifikasi.'}
                         </p>
                     </div>
+
+                    <button
+                        className="sb-button sb-full"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => openPayment()}
+                    >
+                        {busyAction === 'prepare-payment'
+                            ? 'Menyiapkan pembayaran…'
+                            : paymentButtonLabel}
+                    </button>
+
+                    <p className="sb-note">
+                        {payableInvoice
+                            ? `Invoice yang tersedia: ${payableInvoice.code}.`
+                            : 'Invoice baru disiapkan saat melanjutkan pembayaran.'}
+                    </p>
+
+                    <p className="sb-note">
+                        Pembayaran menggunakan Midtrans Sandbox.
+                        Tidak ada debit otomatis.
+                    </p>
                 </section>
             </div>
 
             <section
                 className="sl-invoices"
                 aria-labelledby="subscription-invoices"
+                aria-busy={busy}
             >
                 <div className="sl-section-heading">
                     <div>
@@ -336,95 +500,159 @@ export default function Subscription({ user }) {
                                         Batas pembayaran
                                     </th>
                                     <th scope="col">
-                                        Waktu pembayaran
+                                        Waktu verifikasi lunas
                                     </th>
                                     <th scope="col">
                                         Periode paket
                                     </th>
+                                    <th scope="col">Tindakan</th>
                                 </tr>
                             </thead>
 
                             <tbody>
-                                {invoices.map((invoice) => (
-                                    <tr key={invoice.id}>
-                                        <th scope="row">
-                                            {invoice.code}
-                                        </th>
+                                {invoices.map((invoice) => {
+                                    const canPay =
+                                        invoice.status === 'pending' &&
+                                        !deadlinePassed(invoice);
 
-                                        <td>
-                                            {rupiah(invoice.amount)}
-                                        </td>
+                                    return (
+                                        <tr key={invoice.id}>
+                                            <th scope="row">
+                                                {invoice.code}
+                                            </th>
 
-                                        <td>
-                                            <span className="sl-invoice-status">
-                                                {invoiceStatus(
-                                                    invoice.status
+                                            <td>
+                                                {rupiah(invoice.amount)}
+                                            </td>
+
+                                            <td>
+                                                <span className="sl-invoice-status">
+                                                    {invoiceStatus(
+                                                        invoice.status
+                                                    )}
+                                                </span>
+
+                                                {invoice.status === 'pending' &&
+                                                    deadlinePassed(invoice) && (
+                                                        <small className="sl-deadline">
+                                                            Batas waktu terlewati
+                                                        </small>
+                                                    )}
+                                            </td>
+
+                                            <td>
+                                                {formatDate(
+                                                    invoice.expires_at
                                                 )}
-                                            </span>
+                                            </td>
 
-                                            {deadlinePassed(invoice) && (
-                                                <small className="sl-deadline">
-                                                    Batas waktu terlewati
-                                                </small>
-                                            )}
-                                        </td>
+                                            <td>
+                                                {formatDate(
+                                                    invoice.paid_at
+                                                )}
+                                            </td>
 
-                                        <td>
-                                            {formatDate(
-                                                invoice.expires_at
-                                            )}
-                                        </td>
+                                            <td>
+                                                {invoice.period_start &&
+                                                invoice.period_end ? (
+                                                    <>
+                                                        {formatDate(
+                                                            invoice.period_start
+                                                        )}
 
-                                        <td>
-                                            {formatDate(
-                                                invoice.paid_at
-                                            )}
-                                        </td>
+                                                        <span className="sl-period">
+                                                            sampai
+                                                        </span>
 
-                                        <td>
-                                            {invoice.period_start &&
-                                            invoice.period_end ? (
-                                                <>
-                                                    {formatDate(
-                                                        invoice.period_start
+                                                        {formatDate(
+                                                            invoice.period_end
+                                                        )}
+                                                    </>
+                                                ) : (
+                                                    'Belum ditetapkan'
+                                                )}
+                                            </td>
+
+                                            <td>
+                                                <div className="sl-row-actions">
+                                                    {canPay && (
+                                                        <button
+                                                            className="sl-action-button"
+                                                            type="button"
+                                                            disabled={busy}
+                                                            onClick={() =>
+                                                                openPayment(
+                                                                    invoice.id
+                                                                )
+                                                            }
+                                                        >
+                                                            {busyAction ===
+                                                            `pay-${invoice.id}`
+                                                                ? 'Menyiapkan…'
+                                                                : 'Bayar'}
+                                                        </button>
                                                     )}
 
-                                                    <span className="sl-period">
-                                                        sampai
-                                                    </span>
-
-                                                    {formatDate(
-                                                        invoice.period_end
-                                                    )}
-                                                </>
-                                            ) : (
-                                                'Belum ditetapkan'
-                                            )}
-                                        </td>
-                                    </tr>
-                                ))}
+                                                    <button
+                                                        className="sl-action-button sl-action-secondary"
+                                                        type="button"
+                                                        disabled={busy}
+                                                        onClick={() =>
+                                                            checkPayment(
+                                                                invoice.id
+                                                            )
+                                                        }
+                                                    >
+                                                        {busyAction ===
+                                                        `check-${invoice.id}`
+                                                            ? 'Memeriksa…'
+                                                            : 'Periksa pembayaran'}
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
                             </tbody>
                         </table>
                     </div>
                 )}
 
                 <p className="sb-note">
-                    Status invoice mengikuti data backend.
-                    Keterangan batas waktu terlewati tidak
-                    mengubah status invoice maupun masa aktif paket.
+                    Pemeriksaan pembayaran dilakukan oleh backend.
+                    Invoice lunas yang diperiksa ulang tidak
+                    menambahkan masa aktif lagi.
                 </p>
             </section>
 
             <div className="sl-next">
-                <strong>
-                    Pembayaran dan perpanjangan paket
-                </strong>
+                <strong>Cara menyelesaikan pembayaran</strong>
+
+                <ol className="sl-instructions">
+                    <li>
+                        Klik tombol pembayaran untuk membuka
+                        Midtrans Sandbox.
+                    </li>
+
+                    <li>
+                        Pilih metode dan selesaikan simulasi
+                        pembayaran.
+                    </li>
+
+                    <li>
+                        Kembali ke halaman langganan BarberTime.
+                    </li>
+
+                    <li>
+                        Klik Periksa pembayaran pada invoice
+                        yang sama untuk memverifikasi hasilnya.
+                    </li>
+                </ol>
 
                 <p>
-                    Pada tahap ini, halaman menampilkan status
-                    langganan dan invoice. Alur pembayaran,
-                    aktivasi, dan perpanjangan akan dihubungkan
-                    pada tahap implementasi berikutnya.
+                    Muat ulang data hanya membaca informasi
+                    yang tersimpan. Gunakan Periksa pembayaran
+                    untuk mengambil status terbaru dari Midtrans.
                 </p>
             </div>
         </div>
