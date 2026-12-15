@@ -317,6 +317,10 @@ export default function ManajemenLayanan({ user }) {
                 </div>
 
                 <div className="ml-navigation">
+                    <Link href="/admin/jadwal">
+                        Jadwal gerai
+                    </Link>
+
                     <Link href="/langganan">
                         Langganan gerai
                     </Link>

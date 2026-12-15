@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BookingController;
+use App\Http\Controllers\ManajemenJadwalController;
 use App\Http\Controllers\ManajemenLayananController;
 use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\SubscriptionVerificationController;
@@ -53,6 +54,11 @@ Route::prefix('api')->middleware('shop')->group(function () {
         [BookingController::class, 'services']
     );
 
+        Route::get(
+        'slots',
+        [BookingController::class, 'slots']
+    )->middleware('throttle:60,1');
+
     Route::middleware('auth')->group(function () {
         Route::post(
             'logout',
@@ -92,6 +98,16 @@ Route::prefix('api')->middleware('shop')->group(function () {
         )
             ->whereNumber('invoiceId')
             ->middleware('throttle:10,1');
+
+        Route::get(
+            'owner/schedules',
+            [ManajemenJadwalController::class, 'index']
+        );
+
+        Route::put(
+            'owner/schedules',
+            [ManajemenJadwalController::class, 'update']
+        )->middleware('throttle:20,1');
 
         Route::prefix('owner/services')->group(function () {
             Route::get(
