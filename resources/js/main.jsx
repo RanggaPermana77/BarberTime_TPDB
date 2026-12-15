@@ -14,6 +14,7 @@ import Recovery from './pages/Recovery';
 import Plans from './pages/Plans';
 import ShopRegistration from './pages/ShopRegistration';
 import Subscription from './pages/Subscription';
+import ManajemenLayanan from './pages/ManajemenLayanan';
 
 import '../css/app.css';
 import '../css/layout.css';
@@ -24,6 +25,7 @@ import '../css/account.css';
 import '../css/subscription.css';
 import '../css/shop-registration.css';
 import '../css/subscription-current.css';
+import '../css/manajemen-layanan.css';
 
 function App() {
     const [user, setUser] = useState(null);
@@ -139,6 +141,16 @@ function App() {
         );
     } else if (path === '/langganan') {
         content = <Subscription user={user} />;
+    } else if (
+        path === '/admin' ||
+        path === '/admin/layanan'
+    ) {
+        content = (
+            <ManajemenLayanan
+                key={user?.id || 'guest'}
+                user={user}
+            />
+        );
     } else if (path === '/layanan') {
         content = <Catalogue services={services} />;
     } else if (/^\/layanan\/\d+$/.test(path)) {

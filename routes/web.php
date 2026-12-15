@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BookingController;
+use App\Http\Controllers\ManajemenLayananController;
 use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\SubscriptionVerificationController;
 use Illuminate\Support\Facades\Route;
@@ -91,6 +92,32 @@ Route::prefix('api')->middleware('shop')->group(function () {
         )
             ->whereNumber('invoiceId')
             ->middleware('throttle:10,1');
+
+        Route::prefix('owner/services')->group(function () {
+            Route::get(
+                '/',
+                [ManajemenLayananController::class, 'index']
+            );
+
+            Route::post(
+                '/',
+                [ManajemenLayananController::class, 'store']
+            )->middleware('throttle:20,1');
+
+            Route::put(
+                '{serviceId}',
+                [ManajemenLayananController::class, 'update']
+            )
+                ->whereNumber('serviceId')
+                ->middleware('throttle:20,1');
+
+            Route::delete(
+                '{serviceId}',
+                [ManajemenLayananController::class, 'destroy']
+            )
+                ->whereNumber('serviceId')
+                ->middleware('throttle:20,1');
+        });
     });
 });
 
