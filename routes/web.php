@@ -3,11 +3,13 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\BookingCreationController;
+use App\Http\Controllers\BookingPaymentController;
+use App\Http\Controllers\BookingReadController;
+use App\Http\Controllers\BookingVerificationController;
 use App\Http\Controllers\ManajemenJadwalController;
 use App\Http\Controllers\ManajemenLayananController;
 use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\SubscriptionVerificationController;
-use App\Http\Controllers\BookingReadController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api')->middleware('shop')->group(function () {
@@ -70,7 +72,21 @@ Route::prefix('api')->middleware('shop')->group(function () {
         Route::get(
             'bookings/{bookingId}',
             BookingReadController::class
-        )->whereNumber('bookingId');    
+        )->whereNumber('bookingId');
+
+        Route::post(
+            'bookings/{bookingId}/payment',
+            BookingPaymentController::class
+        )
+            ->whereNumber('bookingId')
+            ->middleware('throttle:10,1');
+
+        Route::post(
+            'bookings/{bookingId}/check-payment',
+            BookingVerificationController::class
+        )
+            ->whereNumber('bookingId')
+            ->middleware('throttle:10,1');
 
         Route::post(
             'logout',

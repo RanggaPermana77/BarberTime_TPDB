@@ -7,7 +7,7 @@ function formatWib(value) {
     const date = new Date(value);
 
     if (!value || Number.isNaN(date.getTime())) {
-        return '—';
+        return '-';
     }
 
     return new Intl.DateTimeFormat('id-ID', {
@@ -27,6 +27,34 @@ function countdown(seconds) {
     ).padStart(2, '0');
 
     return `${minutes}:${remainder}`;
+}
+
+function bookingStatusLabel(status) {
+    const labels = {
+        pending: 'Menunggu pembayaran',
+        confirmed: 'Terkonfirmasi',
+        completed: 'Selesai',
+        cancelled: 'Dibatalkan',
+        expired: 'Kedaluwarsa',
+        payment_review: 'Perlu pemeriksaan pengelola',
+    };
+
+    return labels[status] || status || '-';
+}
+
+function paymentStatusLabel(status) {
+    const labels = {
+        unpaid: 'Belum lunas',
+        pending: 'Menunggu verifikasi pembayaran',
+        paid: 'Lunas',
+        cancelled: 'Dibatalkan',
+        expired: 'Kedaluwarsa',
+        review: 'Perlu pemeriksaan pengelola',
+        failed: 'Gagal',
+        denied: 'Ditolak',
+    };
+
+    return labels[status] || status || '-';
 }
 
 export default function BookingPage({
@@ -70,12 +98,19 @@ export default function BookingPage({
         Boolean(bookingId)
     );
 
+    const [paymentBusy, setPaymentBusy] = useState(false);
+    const [verificationBusy, setVerificationBusy] = useState(false);
+    const [paymentMessage, setPaymentMessage] = useState('');
+    const [paymentMessageType, setPaymentMessageType] =
+        useState('neutral');
+
     const [serverExpired, setServerExpired] = useState(false);
     const [serverOffset, setServerOffset] = useState(0);
     const [clock, setClock] = useState(Date.now);
 
     const slotRequest = useRef(0);
     const feedbackRef = useRef(null);
+    const bookingAction = useRef(false);
 
     const selectedService = activeServices.find(
         (service) => String(service.id) === serviceId
@@ -92,6 +127,34 @@ export default function BookingPage({
         setSelectedTime('');
         setLoadingSlots(false);
         setError('');
+    }
+
+    function applyBookingResponse(response) {
+        if (
+            !response.booking?.id ||
+            String(response.booking.id) !== String(bookingId) ||
+            !Array.isArray(response.booking.details)
+        ) {
+            throw new Error('Informasi booking belum lengkap.');
+        }
+
+        const serverTime = Date.parse(response.server_time);
+
+        if (!Number.isFinite(serverTime)) {
+            throw new Error('Informasi waktu server belum valid.');
+        }
+
+        setBooking(response.booking);
+        setServerExpired(Boolean(response.expired));
+        setServerOffset(serverTime - Date.now());
+        setClock(Date.now());
+    }
+
+    function scrollToFeedback() {
+        feedbackRef.current?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start',
+        });
     }
 
     async function loadSlots(event) {
@@ -187,18 +250,21 @@ export default function BookingPage({
                 setSlotMessage('');
             }
 
-            feedbackRef.current?.scrollIntoView({
-                behavior: 'smooth',
-                block: 'start',
-            });
+            scrollToFeedback();
         } finally {
             setSaving(false);
         }
     }
 
     async function loadBooking() {
+        if (bookingAction.current) {
+            return;
+        }
+
+        bookingAction.current = true;
         setLoadingBooking(true);
         setError('');
+        setPaymentMessage('');
 
         try {
             const response = await api(
@@ -208,32 +274,151 @@ export default function BookingPage({
                 }
             );
 
-            if (
-                !response.booking?.id ||
-                !Array.isArray(response.booking.details)
-            ) {
-                throw new Error('Informasi booking belum lengkap.');
-            }
-
-            const serverTime = Date.parse(
-                response.server_time
-            );
-
-            if (!Number.isFinite(serverTime)) {
-                throw new Error('Informasi waktu server belum valid.');
-            }
-
-            setBooking(response.booking);
-            setServerExpired(Boolean(response.expired));
-            setServerOffset(serverTime - Date.now());
-            setClock(Date.now());
+            applyBookingResponse(response);
         } catch (requestError) {
             setError(
                 requestError.message ||
                     'Booking belum berhasil dimuat.'
             );
         } finally {
+            bookingAction.current = false;
             setLoadingBooking(false);
+        }
+    }
+
+    async function payBooking() {
+        if (!booking || bookingAction.current) {
+            return;
+        }
+
+        const deadline = Date.parse(booking.expires_at);
+
+        const pending =
+            booking.status === 'pending' &&
+            ['unpaid', 'pending'].includes(
+                booking.payment_status
+            );
+
+        if (
+            !pending ||
+            serverExpired ||
+            !Number.isFinite(deadline) ||
+            deadline <= Date.now() + serverOffset
+        ) {
+            setError(
+                'Booking tidak dapat dibayar. ' +
+                'Perbarui status untuk memeriksa kondisi booking.'
+            );
+
+            scrollToFeedback();
+            return;
+        }
+
+        bookingAction.current = true;
+        setPaymentBusy(true);
+        setError('');
+        setPaymentMessage('');
+
+        try {
+            const response = await api(
+                `/bookings/${bookingId}/payment`,
+                {
+                    method: 'POST',
+                    headers: shopHeaders,
+                    body: {},
+                }
+            );
+
+            if (!response.redirect_url) {
+                throw new Error(
+                    'Alamat pembayaran belum tersedia.'
+                );
+            }
+
+            const paymentUrl = new URL(
+                response.redirect_url
+            );
+
+            if (
+                paymentUrl.protocol !== 'https:' ||
+                paymentUrl.hostname !==
+                    'app.sandbox.midtrans.com'
+            ) {
+                throw new Error(
+                    'Alamat pembayaran Sandbox belum valid.'
+                );
+            }
+
+            window.location.assign(paymentUrl.href);
+        } catch (requestError) {
+            setError(
+                requestError.message ||
+                    'Halaman pembayaran belum berhasil dibuka.'
+            );
+
+            scrollToFeedback();
+        } finally {
+            bookingAction.current = false;
+            setPaymentBusy(false);
+        }
+    }
+
+    async function checkPayment() {
+        if (!booking || bookingAction.current) {
+            return;
+        }
+
+        bookingAction.current = true;
+        setVerificationBusy(true);
+        setError('');
+        setPaymentMessage('');
+
+        try {
+            const response = await api(
+                `/bookings/${bookingId}/check-payment`,
+                {
+                    method: 'POST',
+                    headers: shopHeaders,
+                    body: {},
+                }
+            );
+
+            applyBookingResponse(response);
+
+            const requiresReview =
+                response.requires_review ||
+                response.booking.status === 'payment_review';
+
+            const confirmedPaid =
+                response.booking.payment_status === 'paid' &&
+                response.booking.queue_number !== null &&
+                response.booking.queue_number !== undefined &&
+                !requiresReview;
+
+            setPaymentMessageType(
+                requiresReview
+                    ? 'error'
+                    : confirmedPaid
+                      ? 'success'
+                      : 'neutral'
+            );
+
+            setPaymentMessage(
+                response.message ||
+                    'Status pembayaran berhasil diperiksa.'
+            );
+
+            scrollToFeedback();
+        } catch (requestError) {
+            setError(
+                requestError.message ||
+                    'Pembayaran belum berhasil diperiksa.'
+            );
+
+            scrollToFeedback();
+        } finally {
+            bookingAction.current = false;
+            setVerificationBusy(false);
         }
     }
 
@@ -308,8 +493,9 @@ export default function BookingPage({
     }
 
     if (bookingId) {
-        const pending = booking?.status === 'pending'
-            && ['unpaid', 'pending'].includes(
+        const pending =
+            booking?.status === 'pending' &&
+            ['unpaid', 'pending'].includes(
                 booking?.payment_status
             );
 
@@ -329,19 +515,56 @@ export default function BookingPage({
             (serverExpired || remainingSeconds === 0)
         );
 
+        const requiresReview =
+            booking?.status === 'payment_review';
+
+        const paid =
+            booking?.payment_status === 'paid';
+
+        const hasQueue =
+            booking?.queue_number !== null &&
+            booking?.queue_number !== undefined;
+
+        const actionBusy =
+            loadingBooking ||
+            paymentBusy ||
+            verificationBusy;
+
+        const canPay =
+            pending &&
+            !expired &&
+            meta.shop_active &&
+            !requiresReview;
+
         return (
             <section className="wrap page bk-page">
-                <p className="bk-eyebrow">
-                    Booking di {meta.shop.name}
-                </p>
+                <header ref={feedbackRef}>
+                    <p className="bk-eyebrow">
+                        Booking di {meta.shop.name}
+                    </p>
 
-                <h1 className="bk-title">
-                    Informasi booking.
-                </h1>
+                    <h1 className="bk-title">
+                        Informasi booking.
+                    </h1>
+                </header>
 
                 {error && (
-                    <div className="bk-feedback bk-error" role="alert">
+                    <div
+                        className="bk-feedback bk-error"
+                        role="alert"
+                    >
                         {error}
+                    </div>
+                )}
+
+                {paymentMessage && (
+                    <div
+                        className={
+                            `bk-feedback bk-${paymentMessageType}`
+                        }
+                        role="status"
+                    >
+                        {paymentMessage}
                     </div>
                 )}
 
@@ -355,13 +578,16 @@ export default function BookingPage({
                             className="bk-button bk-secondary"
                             type="button"
                             onClick={loadBooking}
+                            disabled={actionBusy}
                         >
                             Coba kembali
                         </button>
                     </div>
                 ) : (
                     <div className="bk-panel">
-                        <p className="bk-eyebrow">Kode booking</p>
+                        <p className="bk-eyebrow">
+                            Kode booking
+                        </p>
 
                         <h2 className="bk-code">
                             {booking.code}
@@ -378,9 +604,12 @@ export default function BookingPage({
                             >
                                 {expired ? (
                                     <>
-                                        Batas pembayaran telah berakhir.
-                                        Pilih jadwal kembali untuk
-                                        membuat booking baru.
+                                        Batas pembayaran telah berakhir
+                                        dan slot tidak lagi ditahan.
+                                        Jika sudah melakukan pembayaran,
+                                        klik Periksa pembayaran.
+                                        Jika belum, pilih jadwal kembali
+                                        untuk membuat booking baru.
                                     </>
                                 ) : (
                                     <>
@@ -391,6 +620,32 @@ export default function BookingPage({
                                         </strong>
                                     </>
                                 )}
+                            </div>
+                        )}
+
+                        {requiresReview && (
+                            <div
+                                className="bk-feedback bk-error"
+                                role="status"
+                            >
+                                Pembayaran atau booking ini memerlukan
+                                pemeriksaan pengelola. Hubungi gerai
+                                dengan menyertakan kode booking.
+                                Tunggu konfirmasi pengelola sebelum
+                                menggunakan nomor antrean.
+                            </div>
+                        )}
+
+                        {paid && hasQueue && !requiresReview && (
+                            <div
+                                className="bk-feedback bk-success"
+                                role="status"
+                            >
+                                Pembayaran penuh telah diverifikasi.
+                                Nomor antrean kamu:{' '}
+                                <strong>
+                                    {booking.queue_number}
+                                </strong>.
                             </div>
                         )}
 
@@ -414,18 +669,18 @@ export default function BookingPage({
                                 <dd>
                                     {expired
                                         ? 'Kedaluwarsa'
-                                        : booking.status === 'pending'
-                                          ? 'Menunggu pembayaran'
-                                          : booking.status}
+                                        : bookingStatusLabel(
+                                            booking.status
+                                        )}
                                 </dd>
                             </div>
 
                             <div>
                                 <dt>Status pembayaran</dt>
                                 <dd>
-                                    {booking.payment_status === 'paid'
-                                        ? 'Lunas'
-                                        : 'Belum lunas'}
+                                    {paymentStatusLabel(
+                                        booking.payment_status
+                                    )}
                                 </dd>
                             </div>
 
@@ -436,11 +691,21 @@ export default function BookingPage({
                                 </dd>
                             </div>
 
+                            {booking.paid_at && (
+                                <div>
+                                    <dt>Waktu pembayaran tervalidasi</dt>
+                                    <dd>
+                                        {formatWib(booking.paid_at)} WIB
+                                    </dd>
+                                </div>
+                            )}
+
                             <div>
                                 <dt>Nomor antrean</dt>
                                 <dd>
-                                    {booking.queue_number ??
-                                        'Belum diterbitkan'}
+                                    {hasQueue
+                                        ? booking.queue_number
+                                        : 'Belum diterbitkan'}
                                 </dd>
                             </div>
                         </dl>
@@ -457,7 +722,7 @@ export default function BookingPage({
 
                                         <span>
                                             {detail.duration} menit
-                                            {' · '}
+                                            {' - '}
                                             Jumlah {detail.quantity}
                                         </span>
                                     </div>
@@ -471,19 +736,50 @@ export default function BookingPage({
 
                         <div className="bk-total">
                             <span>Total tagihan</span>
-                            <strong>{rupiah(booking.total)}</strong>
+
+                            <strong>
+                                {rupiah(booking.total)}
+                            </strong>
                         </div>
 
                         <p className="bk-help">
                             Nomor antrean diterbitkan setelah
                             pembayaran penuh berhasil divalidasi.
+                            Setelah menyelesaikan pembayaran,
+                            kembali ke halaman booking ini dan
+                            klik Periksa pembayaran.
                         </p>
 
                         <div className="bk-actions">
+                            {canPay && (
+                                <button
+                                    className="bk-button"
+                                    type="button"
+                                    onClick={payBooking}
+                                    disabled={actionBusy}
+                                >
+                                    {paymentBusy
+                                        ? 'Membuka pembayaran...'
+                                        : 'Bayar sekarang'}
+                                </button>
+                            )}
+
+                            <button
+                                className="bk-button bk-secondary"
+                                type="button"
+                                onClick={checkPayment}
+                                disabled={actionBusy}
+                            >
+                                {verificationBusy
+                                    ? 'Memeriksa pembayaran...'
+                                    : 'Periksa pembayaran'}
+                            </button>
+
                             <button
                                 className="bk-button bk-secondary"
                                 type="button"
                                 onClick={loadBooking}
+                                disabled={actionBusy}
                             >
                                 Perbarui status
                             </button>
@@ -533,7 +829,10 @@ export default function BookingPage({
             </header>
 
             {error && (
-                <div className="bk-feedback bk-error" role="alert">
+                <div
+                    className="bk-feedback bk-error"
+                    role="alert"
+                >
                     {error}
                 </div>
             )}
@@ -566,7 +865,7 @@ export default function BookingPage({
                                         value={service.id}
                                     >
                                         {service.name}
-                                        {' — '}
+                                        {' - '}
                                         {service.duration} menit
                                     </option>
                                 ))}
@@ -600,17 +899,21 @@ export default function BookingPage({
                             }
                         >
                             {loadingSlots
-                                ? 'Memeriksa…'
+                                ? 'Memeriksa...'
                                 : 'Periksa jam'}
                         </button>
                     </form>
 
                     {selectedService && (
                         <div className="bk-service-summary">
-                            <strong>{selectedService.name}</strong>
+                            <strong>
+                                {selectedService.name}
+                            </strong>
+
                             <span>
                                 {selectedService.duration} menit
                             </span>
+
                             <strong>
                                 {rupiah(selectedService.price)}
                             </strong>
@@ -618,7 +921,10 @@ export default function BookingPage({
                     )}
 
                     {slotMessage && (
-                        <p className="bk-feedback bk-neutral" role="status">
+                        <p
+                            className="bk-feedback bk-neutral"
+                            role="status"
+                        >
                             {slotMessage}
                         </p>
                     )}
@@ -652,7 +958,9 @@ export default function BookingPage({
                                             setError('');
                                         }}
                                     >
-                                        <strong>{slot.time}</strong>
+                                        <strong>
+                                            {slot.time}
+                                        </strong>
 
                                         <span>
                                             Selesai {slot.ends_time}
@@ -672,6 +980,7 @@ export default function BookingPage({
                     <div className="bk-booking-summary">
                         <p>
                             Jam dipilih:{' '}
+
                             <strong>
                                 {selectedTime || 'Belum dipilih'}
                             </strong>
@@ -693,7 +1002,7 @@ export default function BookingPage({
                             onClick={createBooking}
                         >
                             {saving
-                                ? 'Membuat booking…'
+                                ? 'Membuat booking...'
                                 : 'Buat booking'}
                         </button>
                     </div>
