@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Booking;
 use App\Models\Shop;
+use App\Services\BookingConfirmationService;
 use App\Services\MidtransService;
 use App\Services\SlotAvailabilityService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
+use Throwable;
 
 class BookingVerificationController extends Controller
 {
@@ -68,8 +70,6 @@ class BookingVerificationController extends Controller
             $remote,
             $availability
         ): JsonResponse {
-            // Menggunakan urutan lock yang sama dengan
-            // pembuatan booking: gerai terlebih dahulu.
             $lockedShop = Shop::whereKey($shop->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -190,8 +190,6 @@ class BookingVerificationController extends Controller
                 );
             }
 
-            // Nomor berurutan per gerai dan tanggal kunjungan.
-            // Nomor yang pernah diterbitkan tidak digunakan ulang.
             $lastQueue = Booking::where(
                 'shop_id',
                 $lockedShop->id
@@ -240,8 +238,6 @@ class BookingVerificationController extends Controller
         }
 
         if ($booking->payment_status === 'paid') {
-            // Respons pending tidak digunakan untuk menurunkan
-            // status lunas yang sudah tercatat.
             if ($status === 'pending') {
                 return $this->result(
                     $booking,
@@ -280,8 +276,6 @@ class BookingVerificationController extends Controller
                 ['pending', 'deny', 'failure'],
                 true
             )) {
-                // Percobaan pembayaran gagal tidak mengonfirmasi
-                // booking. Hold tetap mengikuti expires_at semula.
                 $booking->forceFill([
                     'payment_status' => 'pending',
                 ])->save();
@@ -329,6 +323,37 @@ class BookingVerificationController extends Controller
     ): JsonResponse {
         $currentBooking = $booking->fresh();
         $currentBooking->load('details');
+
+        /*
+         * Email hanya diproses untuk booking terkonfirmasi,
+         * lunas, memiliki antrean, dan belum tercatat terkirim.
+         *
+         * Jika pengiriman sebelumnya gagal, pemeriksaan
+         * pembayaran berikutnya dapat mencoba kembali.
+         */
+        if (
+            $currentBooking->status === 'confirmed'
+            && $currentBooking->payment_status === 'paid'
+            && $currentBooking->queue_number !== null
+            && $currentBooking->email_sent_at === null
+        ) {
+            $bookingId = (int) $currentBooking->id;
+            $shopId = (int) $currentBooking->shop_id;
+
+            DB::afterCommit(
+                static function () use (
+                    $bookingId,
+                    $shopId
+                ): void {
+                    try {
+                        app(BookingConfirmationService::class)
+                            ->send($bookingId, $shopId);
+                    } catch (Throwable $exception) {
+                        report($exception);
+                    }
+                }
+            );
+        }
 
         return response()->json([
             'message' => $message,
