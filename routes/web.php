@@ -2,10 +2,12 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BookingController;
+use App\Http\Controllers\BookingCreationController;
 use App\Http\Controllers\ManajemenJadwalController;
 use App\Http\Controllers\ManajemenLayananController;
 use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\SubscriptionVerificationController;
+use App\Http\Controllers\BookingReadController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('api')->middleware('shop')->group(function () {
@@ -54,12 +56,22 @@ Route::prefix('api')->middleware('shop')->group(function () {
         [BookingController::class, 'services']
     );
 
-        Route::get(
+    Route::get(
         'slots',
         [BookingController::class, 'slots']
     )->middleware('throttle:60,1');
 
     Route::middleware('auth')->group(function () {
+        Route::post(
+            'bookings',
+            BookingCreationController::class
+        )->middleware('throttle:10,1');
+
+        Route::get(
+            'bookings/{bookingId}',
+            BookingReadController::class
+        )->whereNumber('bookingId');    
+
         Route::post(
             'logout',
             [AuthController::class, 'logout']

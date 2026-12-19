@@ -16,6 +16,7 @@ import ShopRegistration from './pages/ShopRegistration';
 import Subscription from './pages/Subscription';
 import ManajemenLayanan from './pages/ManajemenLayanan';
 import ManajemenJadwal from './pages/ManajemenJadwal';
+import BookingPage from './pages/BookingPage';
 
 import '../css/app.css';
 import '../css/layout.css';
@@ -28,6 +29,7 @@ import '../css/shop-registration.css';
 import '../css/subscription-current.css';
 import '../css/manajemen-layanan.css';
 import '../css/manajemen-jadwal.css';
+import '../css/booking.css';
 
 function App() {
     const [user, setUser] = useState(null);
@@ -160,15 +162,26 @@ function App() {
                 user={user}
             />
         );
-    } else if (path === '/layanan') {
-        content = <Catalogue services={services} />;
-    } else if (/^\/layanan\/\d+$/.test(path)) {
+    } else if (
+        path === '/booking' ||
+        /^\/booking\/\d+$/.test(path)
+    ) {
         content = (
-            <ServiceDetail
-                id={Number(path.split('/')[2])}
+            <BookingPage
+                key={`${meta.shop.id}-${path}-${user?.id || 'guest'}`}
+                user={user}
                 services={services}
+                meta={meta}
+                bookingId={
+                    /^\/booking\/\d+$/.test(path)
+                        ? Number(path.split('/')[2])
+                        : null
+                }
             />
         );
+    } else if (path === '/layanan') {
+        content = <Catalogue services={services} />;
+        
     } else if (path === '/masuk' || path === '/daftar') {
         content = (
             <AuthPage
