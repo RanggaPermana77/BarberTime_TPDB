@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+
 import { api } from '../api';
 import { Link, Notice } from '../components';
 
@@ -12,7 +13,10 @@ function getSafeNext() {
     }
 
     try {
-        const target = new URL(value, window.location.origin);
+        const target = new URL(
+            value,
+            window.location.origin
+        );
 
         if (target.origin !== window.location.origin) {
             return '/';
@@ -22,6 +26,26 @@ function getSafeNext() {
     } catch {
         return '/';
     }
+}
+
+function customerDestination(next) {
+    const target = new URL(
+        next,
+        window.location.origin
+    );
+
+    const path = target.pathname
+        .replace(/^\/b\/[^/]+/, '') || '/';
+
+    if (
+        path === '/admin' ||
+        path.startsWith('/admin/') ||
+        ['/masuk', '/daftar'].includes(path)
+    ) {
+        return '/';
+    }
+
+    return next;
 }
 
 export default function AuthPage({
@@ -42,6 +66,8 @@ export default function AuthPage({
     const [busy, setBusy] = useState(false);
     const [show, setShow] = useState(false);
 
+    const [continueTo, setContinueTo] = useState(null);
+
     const errorRef = useRef(null);
     const safeNext = getSafeNext();
 
@@ -51,8 +77,65 @@ export default function AuthPage({
         }
     }, [error]);
 
+    useEffect(() => {
+        if (!user) {
+            setContinueTo(null);
+            return undefined;
+        }
+
+        if (user.role === 'customer') {
+            setContinueTo(
+                customerDestination(getSafeNext())
+            );
+
+            return undefined;
+        }
+
+        let cancelled = false;
+
+        setContinueTo(null);
+
+        async function checkDestination() {
+            try {
+                const session = await api('/session');
+
+                if (
+                    session.user?.role !== 'admin' ||
+                    !['/admin', '/langganan'].includes(
+                        session.redirect_to
+                    )
+                ) {
+                    throw new Error(
+                        'Tujuan akun pengelola belum tersedia. Muat ulang halaman.'
+                    );
+                }
+
+                if (!cancelled) {
+                    setContinueTo(session.redirect_to);
+                }
+            } catch (exception) {
+                if (!cancelled) {
+                    setError(
+                        exception.message ||
+                            'Sesi akun belum berhasil diperiksa.'
+                    );
+                }
+            }
+        }
+
+        checkDestination();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [user?.id, user?.role]);
+
     async function submit(event) {
         event.preventDefault();
+
+        if (busy) {
+            return;
+        }
 
         setBusy(true);
         setError('');
@@ -67,9 +150,37 @@ export default function AuthPage({
                 }
             );
 
-            await onAuthenticated(data.user, safeNext);
+            if (!data.user?.id) {
+                throw new Error(
+                    'Informasi akun belum lengkap.'
+                );
+            }
+
+            let next;
+
+            if (data.user.role === 'admin') {
+                if (
+                    !['/admin', '/langganan'].includes(
+                        data.redirect_to
+                    )
+                ) {
+                    throw new Error(
+                        'Tujuan akun pengelola belum valid.'
+                    );
+                }
+
+                next = data.redirect_to;
+            } else {
+                next = customerDestination(safeNext);
+            }
+
+            await onAuthenticated(data.user, next);
         } catch (exception) {
-            setError(exception.message);
+            setError(
+                exception.message ||
+                    'Permintaan belum berhasil.'
+            );
+
             setFields(exception.fields || {});
         } finally {
             setBusy(false);
@@ -80,8 +191,8 @@ export default function AuthPage({
         const maxLength = name.includes('password')
             ? 128
             : name === 'phone'
-                ? 25
-                : 255;
+              ? 25
+              : 255;
 
         return (
             <label className="field" key={name}>
@@ -131,9 +242,38 @@ export default function AuthPage({
             <section className="page wrap">
                 <h1>Kamu sudah masuk.</h1>
 
-                <Link className="button" href="/">
-                    Kembali ke beranda
-                </Link>
+                {error && (
+                    <div ref={errorRef} tabIndex={-1}>
+                        <Notice>{error}</Notice>
+                    </div>
+                )}
+
+                {continueTo ? (
+                    <Link
+                        className="button"
+                        href={continueTo}
+                    >
+                        {user.role === 'admin'
+                            ? continueTo === '/langganan'
+                                ? 'Buka langganan gerai'
+                                : 'Buka pengelolaan gerai'
+                            : continueTo === '/'
+                              ? 'Kembali ke beranda'
+                              : 'Lanjutkan'}
+                    </Link>
+                ) : error ? (
+                    <button
+                        className="button"
+                        type="button"
+                        onClick={() => {
+                            window.location.reload();
+                        }}
+                    >
+                        Muat ulang halaman
+                    </button>
+                ) : (
+                    <p>Memeriksa tujuan akun...</p>
+                )}
             </section>
         );
     }
@@ -162,7 +302,7 @@ export default function AuthPage({
                 <p>
                     {register
                         ? 'Simpan booking, bayar penuh, dan lihat tiket kunjunganmu dalam satu tempat.'
-                        : 'Masuk untuk melanjutkan booking atau melihat tiket kunjunganmu.'}
+                        : 'Masuk untuk mengelola kunjungan atau operasional gerai sesuai akunmu.'}
                 </p>
 
                 <div className="auth-line" />
@@ -186,7 +326,9 @@ export default function AuthPage({
                             + `?next=${encodeURIComponent(safeNext)}`
                         }
                     >
-                        {register ? 'Masuk di sini' : 'Daftar di sini'}
+                        {register
+                            ? 'Masuk di sini'
+                            : 'Daftar di sini'}
                     </Link>
                 </p>
 
@@ -204,7 +346,12 @@ export default function AuthPage({
                         'name'
                     )}
 
-                    {input('email', 'Email', 'email', 'email')}
+                    {input(
+                        'email',
+                        'Email',
+                        'email',
+                        'email'
+                    )}
 
                     {register && input(
                         'phone',
@@ -217,7 +364,9 @@ export default function AuthPage({
                         'password',
                         'Kata sandi',
                         show ? 'text' : 'password',
-                        register ? 'new-password' : 'current-password'
+                        register
+                            ? 'new-password'
+                            : 'current-password'
                     )}
 
                     {register && input(
@@ -236,6 +385,7 @@ export default function AuthPage({
                                 setShow(event.target.checked);
                             }}
                         />
+
                         Tampilkan kata sandi
                     </label>
 
@@ -256,16 +406,17 @@ export default function AuthPage({
                         disabled={busy}
                     >
                         {busy
-                            ? 'Mohon tunggu…'
+                            ? 'Mohon tunggu...'
                             : register
-                                ? 'Buat akun'
-                                : 'Masuk'}
+                              ? 'Buat akun'
+                              : 'Masuk'}
                     </button>
                 </form>
 
                 <p className="legal-note">
                     Data akun digunakan untuk mengelola kunjunganmu.
                     Baca{' '}
+
                     <Link href="/privasi">
                         informasi privasi
                     </Link>.

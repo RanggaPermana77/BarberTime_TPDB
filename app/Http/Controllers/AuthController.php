@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Shop;
 use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
@@ -17,9 +18,14 @@ class AuthController extends Controller
 {
     public function session(Request $request): JsonResponse
     {
+        $user = $request->user();
+
         return response()->json([
-            'user' => $request->user(),
+            'user' => $user,
             'csrf' => csrf_token(),
+            'redirect_to' => $user
+                ? $this->loginDestination($user)
+                : null,
         ]);
     }
 
@@ -67,6 +73,7 @@ class AuthController extends Controller
         return response()->json([
             'user' => $user->fresh(),
             'csrf' => csrf_token(),
+            'redirect_to' => '/',
         ], 201);
     }
 
@@ -101,11 +108,58 @@ class AuthController extends Controller
             ]);
         }
 
+        $user = Auth::user();
+
+        if (! $user instanceof User) {
+            return $this->rejectLogin(
+                $request,
+                'Akun belum berhasil dikenali.'
+            );
+        }
+
+        if (! $user->is_active) {
+            return $this->rejectLogin(
+                $request,
+                'Akun ini dinonaktifkan. Hubungi pengelola.'
+            );
+        }
+
+        if (! in_array(
+            $user->role,
+            ['customer', 'admin'],
+            true
+        )) {
+            return $this->rejectLogin(
+                $request,
+                'Peran akun tidak memiliki akses ke aplikasi.'
+            );
+        }
+
+        if ($user->role === 'admin') {
+            $shop = $user->shop_id !== null
+                ? Shop::find($user->shop_id)
+                : null;
+
+            if (! $shop) {
+                return $this->rejectLogin(
+                    $request,
+                    'Akun pengelola belum terhubung dengan gerai yang valid.'
+                );
+            }
+
+            $redirectTo = $shop->active()
+                ? '/admin'
+                : '/langganan';
+        } else {
+            $redirectTo = '/';
+        }
+
         $request->session()->regenerate();
 
         return response()->json([
-            'user' => $request->user(),
+            'user' => $user,
             'csrf' => csrf_token(),
+            'redirect_to' => $redirectTo,
         ]);
     }
 
@@ -283,6 +337,40 @@ class AuthController extends Controller
         return response()->json([
             'message' => 'Kata sandi berhasil disimpan. Silakan masuk dengan kata sandi baru.',
         ]);
+    }
+
+    private function rejectLogin(
+        Request $request,
+        string $message
+    ): JsonResponse {
+        Auth::logout();
+
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return response()->json([
+            'message' => $message,
+            'errors' => [
+                'email' => [$message],
+            ],
+            'user' => null,
+            'csrf' => csrf_token(),
+        ], 403);
+    }
+
+    private function loginDestination(User $user): string
+    {
+        if ($user->role !== 'admin') {
+            return '/';
+        }
+
+        $shop = $user->shop_id !== null
+            ? Shop::find($user->shop_id)
+            : null;
+
+        return $shop?->active()
+            ? '/admin'
+            : '/langganan';
     }
 
     private function normalizeEmail(Request $request): void
