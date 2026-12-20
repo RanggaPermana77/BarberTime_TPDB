@@ -23,9 +23,24 @@ export default function SiteLayout({
         window.addEventListener('keydown', closeOnEscape);
 
         return () => {
-            window.removeEventListener('keydown', closeOnEscape);
+            window.removeEventListener(
+                'keydown',
+                closeOnEscape
+            );
         };
     }, []);
+
+    const isServicePage =
+        path === '/layanan' ||
+        path.startsWith('/layanan/');
+
+    const isBookingPage =
+        path === '/booking' ||
+        path.startsWith('/booking/');
+
+    const isAdminPage =
+        path === '/admin' ||
+        path.startsWith('/admin/');
 
     return (
         <>
@@ -40,7 +55,10 @@ export default function SiteLayout({
                         href="/"
                         aria-label="Beranda BarberTime"
                     >
-                        <span className="brand-name">BarberTime</span>
+                        <span className="brand-name">
+                            BarberTime
+                        </span>
+
                         <small>{shopName}</small>
                     </Link>
 
@@ -49,12 +67,14 @@ export default function SiteLayout({
                         className="mobile-menu"
                         aria-expanded={menuOpen}
                         aria-controls="site-nav"
-                        onClick={() => setMenuOpen(!menuOpen)}
+                        onClick={() => {
+                            setMenuOpen((value) => !value);
+                        }}
                     >
                         {menuOpen ? 'Tutup' : 'Menu'}
 
                         <span aria-hidden="true">
-                            {menuOpen ? '×' : '☰'}
+                            {menuOpen ? '\u00d7' : '\u2630'}
                         </span>
                     </button>
 
@@ -62,7 +82,9 @@ export default function SiteLayout({
                         id="site-nav"
                         aria-label="Navigasi utama"
                         className={
-                            menuOpen ? 'navigation open' : 'navigation'
+                            menuOpen
+                                ? 'navigation open'
+                                : 'navigation'
                         }
                     >
                         <Link href="/paket">
@@ -72,7 +94,9 @@ export default function SiteLayout({
                         <Link
                             href="/layanan"
                             aria-current={
-                                path === '/layanan' ? 'page' : undefined
+                                isServicePage
+                                    ? 'page'
+                                    : undefined
                             }
                         >
                             Layanan
@@ -81,43 +105,45 @@ export default function SiteLayout({
                         <Link
                             href="/booking"
                             aria-current={
-                                path === '/booking' ? 'page' : undefined
+                                isBookingPage
+                                    ? 'page'
+                                    : undefined
                             }
                         >
                             Booking
                         </Link>
 
-                        {user && (
-                            <>
-                                <Link
-                                    href="/riwayat"
-                                    aria-current={
-                                        path === '/riwayat'
-                                            ? 'page'
-                                            : undefined
-                                    }
-                                >
-                                    Booking saya
-                                </Link>
+                        {user?.role === 'customer' && (
+                            <Link
+                                href="/riwayat"
+                                aria-current={
+                                    path === '/riwayat'
+                                        ? 'page'
+                                        : undefined
+                                }
+                            >
+                                Booking saya
+                            </Link>
+                        )}
 
-                                <Link
-                                    href="/akun"
-                                    aria-current={
-                                        path === '/akun'
-                                            ? 'page'
-                                            : undefined
-                                    }
-                                >
-                                    Akun
-                                </Link>
-                            </>
+                        {user && (
+                            <Link
+                                href="/akun"
+                                aria-current={
+                                    path === '/akun'
+                                        ? 'page'
+                                        : undefined
+                                }
+                            >
+                                Akun
+                            </Link>
                         )}
 
                         {user?.role === 'admin' && (
                             <Link
                                 href="/admin"
                                 aria-current={
-                                    path === '/admin'
+                                    isAdminPage
                                         ? 'page'
                                         : undefined
                                 }
@@ -126,7 +152,10 @@ export default function SiteLayout({
                             </Link>
                         )}
 
-                        <span className="nav-divider" />
+                        <span
+                            className="nav-divider"
+                            aria-hidden="true"
+                        />
 
                         {user ? (
                             <button
@@ -135,7 +164,9 @@ export default function SiteLayout({
                                 onClick={onLogout}
                                 disabled={logoutBusy}
                             >
-                                {logoutBusy ? 'Mengeluarkan…' : 'Keluar'}
+                                {logoutBusy
+                                    ? 'Mengeluarkan...'
+                                    : 'Keluar'}
                             </button>
                         ) : (
                             <>
@@ -169,7 +200,10 @@ export default function SiteLayout({
 
             <footer className="site-footer wrap">
                 <div>
-                    <Link className="wordmark small" href="/">
+                    <Link
+                        className="wordmark small"
+                        href="/"
+                    >
                         BarberTime
                     </Link>
 
@@ -177,7 +211,9 @@ export default function SiteLayout({
                 </div>
 
                 <div className="footer-links">
-                    <Link href="/privasi">Privasi</Link>
+                    <Link href="/privasi">
+                        Privasi
+                    </Link>
 
                     <Link href="/ketentuan">
                         Ketentuan booking

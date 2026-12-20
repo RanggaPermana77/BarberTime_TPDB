@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\BookingCreationController;
+use App\Http\Controllers\BookingHistoryController;
 use App\Http\Controllers\BookingPaymentController;
 use App\Http\Controllers\BookingReadController;
 use App\Http\Controllers\BookingVerificationController;
@@ -64,6 +65,11 @@ Route::prefix('api')->middleware('shop')->group(function () {
     )->middleware('throttle:60,1');
 
     Route::middleware('auth')->group(function () {
+        Route::get(
+            'bookings',
+            BookingHistoryController::class
+        );
+
         Route::post(
             'bookings',
             BookingCreationController::class

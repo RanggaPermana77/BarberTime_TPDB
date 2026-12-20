@@ -17,6 +17,7 @@ import Subscription from './pages/Subscription';
 import ManajemenLayanan from './pages/ManajemenLayanan';
 import ManajemenJadwal from './pages/ManajemenJadwal';
 import BookingPage from './pages/BookingPage';
+import BookingHistory from './pages/BookingHistory';
 
 import '../css/app.css';
 import '../css/layout.css';
@@ -30,6 +31,7 @@ import '../css/subscription-current.css';
 import '../css/manajemen-layanan.css';
 import '../css/manajemen-jadwal.css';
 import '../css/booking.css';
+import '../css/booking-history.css';
 
 function App() {
     const [user, setUser] = useState(null);
@@ -143,7 +145,7 @@ function App() {
                 onRegistered={setUser}
             />
         );
-       } else if (path === '/langganan') {
+    } else if (path === '/langganan') {
         content = <Subscription user={user} />;
     } else if (path === '/admin/jadwal') {
         content = (
@@ -158,6 +160,13 @@ function App() {
     ) {
         content = (
             <ManajemenLayanan
+                key={user?.id || 'guest'}
+                user={user}
+            />
+        );
+    } else if (path === '/riwayat') {
+        content = (
+            <BookingHistory
                 key={user?.id || 'guest'}
                 user={user}
             />
@@ -181,7 +190,14 @@ function App() {
         );
     } else if (path === '/layanan') {
         content = <Catalogue services={services} />;
-        
+    } else if (/^\/layanan\/\d+$/.test(path)) {
+        content = (
+            <ServiceDetail
+                key={path}
+                id={Number(path.split('/')[2])}
+                services={services}
+            />
+        );
     } else if (path === '/masuk' || path === '/daftar') {
         content = (
             <AuthPage
@@ -243,7 +259,8 @@ function App() {
             {!loading &&
                 meta &&
                 !meta.shop_active &&
-                !isOwnerPage && (
+                !isOwnerPage &&
+                path !== '/riwayat' && (
                     <div className="wrap">
                         <Notice>
                             Gerai ini belum menerima booking baru.
