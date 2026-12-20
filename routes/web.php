@@ -7,6 +7,7 @@ use App\Http\Controllers\BookingHistoryController;
 use App\Http\Controllers\BookingPaymentController;
 use App\Http\Controllers\BookingReadController;
 use App\Http\Controllers\BookingVerificationController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ManajemenJadwalController;
 use App\Http\Controllers\ManajemenLayananController;
 use App\Http\Controllers\SubscriptionController;
@@ -138,6 +139,11 @@ Route::prefix('api')
             )
                 ->whereNumber('invoiceId')
                 ->middleware('throttle:10,1');
+
+            Route::get(
+                'owner/dashboard',
+                DashboardController::class
+            );
 
             Route::get(
                 'owner/schedules',

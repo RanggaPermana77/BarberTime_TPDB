@@ -14,6 +14,7 @@ import Recovery from './pages/Recovery';
 import Plans from './pages/Plans';
 import ShopRegistration from './pages/ShopRegistration';
 import Subscription from './pages/Subscription';
+import Dashboard from './pages/Dashboard';
 import ManajemenLayanan from './pages/ManajemenLayanan';
 import ManajemenJadwal from './pages/ManajemenJadwal';
 import BookingPage from './pages/BookingPage';
@@ -28,6 +29,7 @@ import '../css/account.css';
 import '../css/subscription.css';
 import '../css/shop-registration.css';
 import '../css/subscription-current.css';
+import '../css/dashboard.css';
 import '../css/manajemen-layanan.css';
 import '../css/manajemen-jadwal.css';
 import '../css/booking.css';
@@ -147,6 +149,13 @@ function App() {
         );
     } else if (path === '/langganan') {
         content = <Subscription user={user} />;
+    } else if (path === '/admin') {
+        content = (
+            <Dashboard
+                key={user?.id || 'guest'}
+                user={user}
+            />
+        );
     } else if (path === '/admin/jadwal') {
         content = (
             <ManajemenJadwal
@@ -154,10 +163,7 @@ function App() {
                 user={user}
             />
         );
-    } else if (
-        path === '/admin' ||
-        path === '/admin/layanan'
-    ) {
+    } else if (path === '/admin/layanan') {
         content = (
             <ManajemenLayanan
                 key={user?.id || 'guest'}
