@@ -84,7 +84,8 @@ class BookingVerificationController extends Controller
                 ->firstOrFail();
 
             abort_unless(
-                ($remote['order_id'] ?? null) === $lockedBooking->code,
+                ($remote['order_id'] ?? null)
+                    === $lockedBooking->code,
                 409,
                 'Kode transaksi Midtrans tidak sesuai dengan booking.'
             );
@@ -151,15 +152,47 @@ class BookingVerificationController extends Controller
                 );
             }
 
+            /*
+             * Pembatalan oleh pengelola tidak dibalik oleh
+             * pemeriksaan ulang pembayaran yang sudah tercatat.
+             *
+             * Tidak melakukan pengembalian dana otomatis.
+             */
             if (
-                $lockedBooking->payment_status === 'paid'
-                && $lockedBooking->queue_number !== null
+                $lockedBooking->status === 'cancelled'
+                && $lockedBooking->payment_status === 'paid'
+                && $lockedBooking->paid_at !== null
             ) {
                 return $this->result(
                     $lockedBooking,
                     false,
                     $status,
-                    'Pembayaran booking sudah diverifikasi sebelumnya. Nomor antrean tetap sama.'
+                    'Pembayaran sudah tercatat, tetapi booking telah dibatalkan. Hubungi pengelola untuk tindak lanjut pembayaran.'
+                );
+            }
+
+            /*
+             * Pembayaran yang sudah tervalidasi tidak
+             * mengembalikan status pelayanan ke confirmed.
+             */
+            if (
+                $lockedBooking->payment_status === 'paid'
+                && $lockedBooking->queue_number !== null
+                && in_array(
+                    $lockedBooking->status,
+                    [
+                        'confirmed',
+                        'in_progress',
+                        'completed',
+                    ],
+                    true
+                )
+            ) {
+                return $this->result(
+                    $lockedBooking,
+                    false,
+                    $status,
+                    'Pembayaran booking sudah diverifikasi sebelumnya. Status pelayanan dan nomor antrean tetap dipertahankan.'
                 );
             }
 
@@ -324,15 +357,16 @@ class BookingVerificationController extends Controller
         $currentBooking = $booking->fresh();
         $currentBooking->load('details');
 
-        /*
-         * Email hanya diproses untuk booking terkonfirmasi,
-         * lunas, memiliki antrean, dan belum tercatat terkirim.
-         *
-         * Jika pengiriman sebelumnya gagal, pemeriksaan
-         * pembayaran berikutnya dapat mencoba kembali.
-         */
         if (
-            $currentBooking->status === 'confirmed'
+            in_array(
+                $currentBooking->status,
+                [
+                    'confirmed',
+                    'in_progress',
+                    'completed',
+                ],
+                true
+            )
             && $currentBooking->payment_status === 'paid'
             && $currentBooking->queue_number !== null
             && $currentBooking->email_sent_at === null

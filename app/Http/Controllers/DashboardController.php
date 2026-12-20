@@ -38,8 +38,6 @@ class DashboardController extends Controller
                 'nullable',
                 'date_format:Y-m-d',
             ],
-
-            // Identitas gerai berasal dari akun pengelola.
             'shop_id' => ['missing'],
             'user_id' => ['missing'],
         ]);
@@ -79,11 +77,6 @@ class DashboardController extends Controller
             $paymentStart,
             $paymentEnd
         ): JsonResponse {
-            /*
-             * Gerai selalu ditentukan dari shop_id akun.
-             * Header atau parameter gerai tidak digunakan
-             * sebagai penentu pemilik data dashboard.
-             */
             $visits = $this->shopBookings((int) $shop->id)
                 ->where('booking_date', $date);
 
@@ -116,23 +109,31 @@ class DashboardController extends Controller
                         });
                 });
 
+            /*
+             * Antrean aktif mencakup pelanggan yang menunggu
+             * maupun yang sedang dilayani.
+             */
             $queue = (clone $visits)
-                ->where('status', 'confirmed')
+                ->whereIn(
+                    'status',
+                    ['confirmed', 'in_progress']
+                )
                 ->where('payment_status', 'paid')
                 ->whereNotNull('queue_number');
 
             /*
-             * Pembayaran memakai tanggal paid_at dalam WIB,
-             * bukan tanggal kunjungan.
-             *
-             * Booking yang memerlukan peninjauan atau sudah
-             * dibatalkan tidak masuk ringkasan ini.
+             * Perubahan pelayanan tidak menghapus pembayaran
+             * yang sudah tercatat lunas.
              */
             $payments = $this->shopBookings((int) $shop->id)
                 ->where('payment_status', 'paid')
                 ->whereIn(
                     'status',
-                    ['confirmed', 'completed']
+                    [
+                        'confirmed',
+                        'in_progress',
+                        'completed',
+                    ]
                 )
                 ->where('paid_at', '>=', $paymentStart)
                 ->where('paid_at', '<', $paymentEnd);
@@ -144,6 +145,10 @@ class DashboardController extends Controller
 
                 'bookings_confirmed' => (clone $visits)
                     ->where('status', 'confirmed')
+                    ->count(),
+
+                'bookings_in_progress' => (clone $visits)
+                    ->where('status', 'in_progress')
                     ->count(),
 
                 'bookings_completed' => (clone $visits)

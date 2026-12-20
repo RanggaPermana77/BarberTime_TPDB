@@ -15,6 +15,13 @@ class SlotAvailabilityService
 
     public const INTERVAL_MINUTES = 15;
 
+    private const NON_BLOCKING_STATUSES = [
+        'cancelled',
+        'expired',
+        'payment_review',
+        'completed',
+    ];
+
     public function calculate(
         Shop $shop,
         Service $service,
@@ -57,7 +64,8 @@ class SlotAvailabilityService
         ];
 
         if (! $schedule || ! $schedule->is_open) {
-            $result['message'] = 'Gerai tutup pada tanggal yang dipilih.';
+            $result['message'] =
+                'Gerai tutup pada tanggal yang dipilih.';
 
             return $result;
         }
@@ -77,84 +85,39 @@ class SlotAvailabilityService
         $capacity = (int) $schedule->capacity;
 
         if ($closesAt <= $opensAt || $capacity < 1) {
-            $result['message'] = 'Jadwal operasional belum valid.';
+            $result['message'] =
+                'Jadwal operasional belum valid.';
 
             return $result;
         }
 
         $operationalMinutes = (int) (
-            ($closesAt->getTimestamp() - $opensAt->getTimestamp()) / 60
+            ($closesAt->getTimestamp()
+                - $opensAt->getTimestamp()) / 60
         );
 
         if ($duration > $operationalMinutes) {
-            $result['message'] = 'Durasi layanan melebihi jam operasional.';
+            $result['message'] =
+                'Durasi layanan melebihi jam operasional.';
 
             return $result;
         }
 
-        // Kolom datetime booking mengikuti timezone aplikasi.
-        // Batas pencarian dikonversi dari WIB ke timezone tersebut.
-        $databaseTimezone = config('app.timezone', 'UTC');
-
-        $opensForDatabase = $opensAt
-            ->setTimezone($databaseTimezone)
-            ->format('Y-m-d H:i:s');
-
-        $closesForDatabase = $closesAt
-            ->setTimezone($databaseTimezone)
-            ->format('Y-m-d H:i:s');
-
-        $nowForDatabase = $now
-            ->setTimezone($databaseTimezone)
-            ->format('Y-m-d H:i:s');
-
-        $bookings = Booking::where('shop_id', $shop->id)
-            ->where('starts_at', '<', $closesForDatabase)
-            ->where('ends_at', '>', $opensForDatabase)
-            ->whereNotIn('status', [
-                'cancelled',
-                'expired',
-                'payment_review',
-            ])
-            ->where(function (Builder $query) use (
-                $nowForDatabase
-            ) {
-                $query->where('payment_status', 'paid')
-                    ->orWhere(function (Builder $pending) use (
-                        $nowForDatabase
-                    ) {
-                        $pending->where('status', 'pending')
-                            ->whereIn(
-                                'payment_status',
-                                ['unpaid', 'pending']
-                            )
-                            ->where(
-                                'expires_at',
-                                '>',
-                                $nowForDatabase
-                            );
-                    });
-            })
-            ->get([
-                'starts_at',
-                'ends_at',
-            ]);
-
-        $intervals = $bookings
-            ->map(function (Booking $booking): array {
-                return [
-                    'start' => $booking->starts_at->getTimestamp(),
-                    'end' => $booking->ends_at->getTimestamp(),
-                ];
-            })
-            ->all();
+        $intervals = $this->occupyingIntervals(
+            (int) $shop->id,
+            $opensAt,
+            $closesAt,
+            $now
+        );
 
         $slots = [];
 
         for (
             $startsAt = $opensAt;
             $startsAt->addMinutes($duration) <= $closesAt;
-            $startsAt = $startsAt->addMinutes(self::INTERVAL_MINUTES)
+            $startsAt = $startsAt->addMinutes(
+                self::INTERVAL_MINUTES
+            )
         ) {
             if ($startsAt <= $now) {
                 continue;
@@ -184,24 +147,25 @@ class SlotAvailabilityService
         $result['slots'] = $slots;
 
         if ($slots === []) {
-            $result['message'] = 'Tidak ada pilihan jam yang masih dapat digunakan.';
+            $result['message'] =
+                'Tidak ada pilihan jam yang masih dapat digunakan.';
         } elseif (! collect($slots)->contains('available', true)) {
-            $result['message'] = 'Seluruh pilihan jam sudah penuh.';
+            $result['message'] =
+                'Seluruh pilihan jam sudah penuh.';
         }
 
         return $result;
     }
 
-    public function remainingForBooking(Booking $booking): int
-    {
+    public function remainingForBooking(
+        Booking $booking
+    ): int {
         if (! $booking->starts_at || ! $booking->ends_at) {
             return 0;
         }
 
         $now = CarbonImmutable::now(self::TIMEZONE);
 
-        // Menggunakan interval yang tersimpan pada booking,
-        // bukan durasi layanan terbaru pada katalog.
         $startsAt = CarbonImmutable::instance(
             $booking->starts_at
         )->setTimezone(self::TIMEZONE);
@@ -213,12 +177,11 @@ class SlotAvailabilityService
         if (
             $startsAt <= $now
             || $endsAt <= $startsAt
-            || $startsAt->toDateString() !== $endsAt->toDateString()
+            || $startsAt->toDateString()
+                !== $endsAt->toDateString()
         ) {
             return 0;
         }
-
-        $date = $startsAt->toDateString();
 
         $schedule = OperationalSchedule::where(
             'shop_id',
@@ -234,6 +197,8 @@ class SlotAvailabilityService
         ) {
             return 0;
         }
+
+        $date = $startsAt->toDateString();
 
         $opensAt = CarbonImmutable::createFromFormat(
             '!Y-m-d H:i',
@@ -255,6 +220,33 @@ class SlotAvailabilityService
             return 0;
         }
 
+        $intervals = $this->occupyingIntervals(
+            (int) $booking->shop_id,
+            $startsAt,
+            $endsAt,
+            $now,
+            (int) $booking->id
+        );
+
+        $occupied = $this->maximumOverlap(
+            $intervals,
+            $startsAt->getTimestamp(),
+            $endsAt->getTimestamp()
+        );
+
+        return max(
+            0,
+            (int) $schedule->capacity - $occupied
+        );
+    }
+
+    private function occupyingIntervals(
+        int $shopId,
+        CarbonImmutable $startsAt,
+        CarbonImmutable $endsAt,
+        CarbonImmutable $now,
+        ?int $exceptBookingId = null
+    ): array {
         $databaseTimezone = config('app.timezone', 'UTC');
 
         $startsForDatabase = $startsAt
@@ -269,27 +261,20 @@ class SlotAvailabilityService
             ->setTimezone($databaseTimezone)
             ->format('Y-m-d H:i:s');
 
-        $bookings = Booking::where(
-            'shop_id',
-            $booking->shop_id
-        )
-            // Booking yang sedang diperiksa tidak dihitung
-            // sebagai pemakai kapasitas tambahan.
-            ->where('id', '<>', $booking->id)
+        $query = Booking::where('shop_id', $shopId)
             ->where('starts_at', '<', $endsForDatabase)
             ->where('ends_at', '>', $startsForDatabase)
-            ->whereNotIn('status', [
-                'cancelled',
-                'expired',
-                'payment_review',
-            ])
+            ->whereNotIn(
+                'status',
+                self::NON_BLOCKING_STATUSES
+            )
             ->where(function (Builder $query) use (
                 $nowForDatabase
-            ) {
+            ): void {
                 $query->where('payment_status', 'paid')
                     ->orWhere(function (Builder $pending) use (
                         $nowForDatabase
-                    ) {
+                    ): void {
                         $pending->where('status', 'pending')
                             ->whereIn(
                                 'payment_status',
@@ -301,31 +286,22 @@ class SlotAvailabilityService
                                 $nowForDatabase
                             );
                     });
-            })
+            });
+
+        if ($exceptBookingId !== null) {
+            $query->where('id', '!=', $exceptBookingId);
+        }
+
+        return $query
             ->get([
                 'starts_at',
                 'ends_at',
-            ]);
-
-        $intervals = $bookings
-            ->map(function (Booking $item): array {
-                return [
-                    'start' => $item->starts_at->getTimestamp(),
-                    'end' => $item->ends_at->getTimestamp(),
-                ];
-            })
+            ])
+            ->map(fn (Booking $booking): array => [
+                'start' => $booking->starts_at->getTimestamp(),
+                'end' => $booking->ends_at->getTimestamp(),
+            ])
             ->all();
-
-        $occupied = $this->maximumOverlap(
-            $intervals,
-            $startsAt->getTimestamp(),
-            $endsAt->getTimestamp()
-        );
-
-        return max(
-            0,
-            (int) $schedule->capacity - $occupied
-        );
     }
 
     private function maximumOverlap(
@@ -336,8 +312,15 @@ class SlotAvailabilityService
         $events = [];
 
         foreach ($intervals as $interval) {
-            $overlapStart = max($startsAt, $interval['start']);
-            $overlapEnd = min($endsAt, $interval['end']);
+            $overlapStart = max(
+                $startsAt,
+                $interval['start']
+            );
+
+            $overlapEnd = min(
+                $endsAt,
+                $interval['end']
+            );
 
             if ($overlapStart >= $overlapEnd) {
                 continue;
@@ -357,14 +340,15 @@ class SlotAvailabilityService
         usort(
             $events,
             function (array $first, array $second): int {
-                $timeOrder = $first['time'] <=> $second['time'];
+                $timeOrder =
+                    $first['time'] <=> $second['time'];
 
                 if ($timeOrder !== 0) {
                     return $timeOrder;
                 }
 
-                // Booking yang selesai diproses sebelum booking
-                // yang mulai pada waktu yang sama.
+                // Akhir booking diproses sebelum awal booking
+                // jika keduanya memiliki waktu yang sama.
                 return $first['change'] <=> $second['change'];
             }
         );

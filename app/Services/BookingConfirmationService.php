@@ -16,22 +16,10 @@ class BookingConfirmationService
         int $shopId
     ): void {
         try {
-            /*
-             * Transaksi ini terpisah dari transaksi pembayaran.
-             * Lock booking mencegah dua proses pengiriman normal
-             * mengirim email yang sama secara bersamaan.
-             *
-             * Tidak menggunakan retry transaksi otomatis karena
-             * pengiriman email merupakan efek di luar database.
-             */
             DB::transaction(function () use (
                 $bookingId,
                 $shopId
             ): void {
-                /*
-                 * Konteks gerai dinyatakan secara eksplisit.
-                 * Tidak bergantung pada ShopContext request.
-                 */
                 $booking = Booking::withoutGlobalScope('shop')
                     ->where('shop_id', $shopId)
                     ->whereKey($bookingId)
@@ -43,7 +31,15 @@ class BookingConfirmationService
                 }
 
                 if (
-                    $booking->status !== 'confirmed'
+                    ! in_array(
+                        $booking->status,
+                        [
+                            'confirmed',
+                            'in_progress',
+                            'completed',
+                        ],
+                        true
+                    )
                     || $booking->payment_status !== 'paid'
                     || $booking->queue_number === null
                     || $booking->email_sent_at !== null
@@ -84,12 +80,20 @@ class BookingConfirmationService
                         );
                     }
 
+                    $statusLabel = match ($booking->status) {
+                        'in_progress' => 'Sedang dilayani',
+                        'completed' => 'Selesai',
+                        default => 'Menunggu pelayanan',
+                    };
+
                     $confirmation = [
                         'customer_name' => $customer->name,
                         'shop_name' => $shop->name,
                         'shop_address' => $shop->address ?: '-',
                         'code' => $booking->code,
                         'queue_number' => $booking->queue_number,
+                        'booking_status' => $booking->status,
+                        'booking_status_label' => $statusLabel,
 
                         'starts_at' => $booking->starts_at
                             ->copy()
@@ -145,10 +149,6 @@ class BookingConfirmationService
                 ])->save();
             });
         } catch (Throwable $exception) {
-            /*
-             * Kegagalan pengiriman atau pencatatan email
-             * tidak membatalkan pembayaran yang sudah tersimpan.
-             */
             report($exception);
         }
     }

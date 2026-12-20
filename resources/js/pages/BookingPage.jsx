@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 import { api, rupiah, shopHref } from '../api';
+import {
+    bookingStatusLabel,
+    paymentStatusLabel,
+    isPaidServiceBooking,
+} from '../booking-status';
 import { Busy, Link } from '../components';
 
 function formatWib(value) {
@@ -27,34 +32,6 @@ function countdown(seconds) {
     ).padStart(2, '0');
 
     return `${minutes}:${remainder}`;
-}
-
-function bookingStatusLabel(status) {
-    const labels = {
-        pending: 'Menunggu pembayaran',
-        confirmed: 'Terkonfirmasi',
-        completed: 'Selesai',
-        cancelled: 'Dibatalkan',
-        expired: 'Kedaluwarsa',
-        payment_review: 'Perlu pemeriksaan pengelola',
-    };
-
-    return labels[status] || status || '-';
-}
-
-function paymentStatusLabel(status) {
-    const labels = {
-        unpaid: 'Belum lunas',
-        pending: 'Menunggu verifikasi pembayaran',
-        paid: 'Lunas',
-        cancelled: 'Dibatalkan',
-        expired: 'Kedaluwarsa',
-        review: 'Perlu pemeriksaan pengelola',
-        failed: 'Gagal',
-        denied: 'Ditolak',
-    };
-
-    return labels[status] || status || '-';
 }
 
 export default function BookingPage({
@@ -387,18 +364,17 @@ export default function BookingPage({
 
             const requiresReview =
                 response.requires_review ||
-                response.booking.status === 'payment_review';
+                response.booking.status === 'payment_review' ||
+                response.booking.payment_status === 'review';
 
-            const confirmedPaid =
-                response.booking.payment_status === 'paid' &&
-                response.booking.queue_number !== null &&
-                response.booking.queue_number !== undefined &&
+            const paidService =
+                isPaidServiceBooking(response.booking) &&
                 !requiresReview;
 
             setPaymentMessageType(
                 requiresReview
                     ? 'error'
-                    : confirmedPaid
+                    : paidService
                       ? 'success'
                       : 'neutral'
             );
@@ -485,7 +461,7 @@ export default function BookingPage({
                     operasional gerai.
                 </p>
 
-                <Link href="/admin/layanan">
+                <Link href="/admin">
                     Buka pengelolaan gerai
                 </Link>
             </section>
@@ -516,7 +492,11 @@ export default function BookingPage({
         );
 
         const requiresReview =
-            booking?.status === 'payment_review';
+            booking?.status === 'payment_review' ||
+            booking?.payment_status === 'review';
+
+        const cancelled =
+            booking?.status === 'cancelled';
 
         const paid =
             booking?.payment_status === 'paid';
@@ -524,6 +504,10 @@ export default function BookingPage({
         const hasQueue =
             booking?.queue_number !== null &&
             booking?.queue_number !== undefined;
+
+        const paidService =
+            isPaidServiceBooking(booking) &&
+            !requiresReview;
 
         const actionBusy =
             loadingBooking ||
@@ -593,33 +577,30 @@ export default function BookingPage({
                             {booking.code}
                         </h2>
 
-                        {pending && (
+                        {pending && !expired && (
                             <div
-                                className={
-                                    expired
-                                        ? 'bk-feedback bk-error'
-                                        : 'bk-feedback bk-success'
-                                }
+                                className="bk-feedback bk-success"
                                 role="status"
                             >
-                                {expired ? (
-                                    <>
-                                        Batas pembayaran telah berakhir
-                                        dan slot tidak lagi ditahan.
-                                        Jika sudah melakukan pembayaran,
-                                        klik Periksa pembayaran.
-                                        Jika belum, pilih jadwal kembali
-                                        untuk membuat booking baru.
-                                    </>
-                                ) : (
-                                    <>
-                                        Slot ditahan sementara.
-                                        Sisa waktu pembayaran:{' '}
-                                        <strong>
-                                            {countdown(remainingSeconds)}
-                                        </strong>
-                                    </>
-                                )}
+                                Slot ditahan sementara.
+                                Sisa waktu pembayaran:{' '}
+                                <strong>
+                                    {countdown(remainingSeconds)}
+                                </strong>
+                            </div>
+                        )}
+
+                        {(expired || booking.status === 'expired') && (
+                            <div
+                                className="bk-feedback bk-error"
+                                role="status"
+                            >
+                                Batas pembayaran telah berakhir
+                                dan slot tidak lagi ditahan.
+                                Jika sudah melakukan pembayaran,
+                                klik Periksa pembayaran.
+                                Jika belum, pilih jadwal kembali
+                                untuk membuat booking baru.
                             </div>
                         )}
 
@@ -636,13 +617,56 @@ export default function BookingPage({
                             </div>
                         )}
 
-                        {paid && hasQueue && !requiresReview && (
+                        {cancelled && (
+                            <div
+                                className="bk-feedback bk-error"
+                                role="status"
+                            >
+                                Booking ini telah dibatalkan.
+                                Nomor antrean yang tercatat tidak
+                                berlaku untuk pelayanan booking ini.
+                                {paid && (
+                                    <>
+                                        {' '}Pembayaran masih tercatat
+                                        lunas. Hubungi pengelola
+                                        untuk tindak lanjut.
+                                        Pembatalan tidak otomatis
+                                        mengembalikan dana.
+                                    </>
+                                )}
+                            </div>
+                        )}
+
+                        {paidService && (
                             <div
                                 className="bk-feedback bk-success"
                                 role="status"
                             >
-                                Pembayaran penuh telah diverifikasi.
-                                Nomor antrean kamu:{' '}
+                                {booking.status === 'completed' ? (
+                                    <>
+                                        Pelayanan booking ini
+                                        telah selesai.
+                                        Terima kasih telah
+                                        menggunakan BarberTime.
+                                    </>
+                                ) : booking.status === 'in_progress' ? (
+                                    <>
+                                        Booking kamu sedang
+                                        dalam pelayanan.
+                                    </>
+                                ) : (
+                                    <>
+                                        Pembayaran penuh telah
+                                        diverifikasi. Booking
+                                        menunggu pelayanan.
+                                    </>
+                                )}
+
+                                {' '}Nomor antrean
+                                {booking.status === 'completed'
+                                    ? ' tercatat'
+                                    : ''}:{' '}
+
                                 <strong>
                                     {booking.queue_number}
                                 </strong>.
@@ -658,14 +682,14 @@ export default function BookingPage({
                             </div>
 
                             <div>
-                                <dt>Selesai pelayanan</dt>
+                                <dt>Selesai sesuai jadwal</dt>
                                 <dd>
                                     {formatWib(booking.ends_at)} WIB
                                 </dd>
                             </div>
 
                             <div>
-                                <dt>Status booking</dt>
+                                <dt>Status booking/pelayanan</dt>
                                 <dd>
                                     {expired
                                         ? 'Kedaluwarsa'
@@ -701,7 +725,12 @@ export default function BookingPage({
                             )}
 
                             <div>
-                                <dt>Nomor antrean</dt>
+                                <dt>
+                                    {cancelled && hasQueue
+                                        ? 'Nomor antrean tercatat'
+                                        : 'Nomor antrean'}
+                                </dt>
+
                                 <dd>
                                     {hasQueue
                                         ? booking.queue_number
@@ -745,9 +774,10 @@ export default function BookingPage({
                         <p className="bk-help">
                             Nomor antrean diterbitkan setelah
                             pembayaran penuh berhasil divalidasi.
-                            Setelah menyelesaikan pembayaran,
-                            kembali ke halaman booking ini dan
-                            klik Periksa pembayaran.
+                            Gunakan Perbarui status untuk melihat
+                            status pelayanan terbaru.
+                            Setelah membayar, gunakan
+                            Periksa pembayaran.
                         </p>
 
                         <div className="bk-actions">

@@ -8,6 +8,7 @@ use App\Http\Controllers\BookingPaymentController;
 use App\Http\Controllers\BookingReadController;
 use App\Http\Controllers\BookingVerificationController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\ManajemenBookingController;
 use App\Http\Controllers\ManajemenJadwalController;
 use App\Http\Controllers\ManajemenLayananController;
 use App\Http\Controllers\SubscriptionController;
@@ -144,6 +145,25 @@ Route::prefix('api')
                 'owner/dashboard',
                 DashboardController::class
             );
+
+            Route::prefix('owner/bookings')->group(function () {
+                Route::get(
+                    '/',
+                    [ManajemenBookingController::class, 'index']
+                );
+
+                Route::get(
+                    '{bookingId}',
+                    [ManajemenBookingController::class, 'show']
+                )->whereNumber('bookingId');
+
+                Route::patch(
+                    '{bookingId}/status',
+                    [ManajemenBookingController::class, 'updateStatus']
+                )
+                    ->whereNumber('bookingId')
+                    ->middleware('throttle:20,1');
+            });
 
             Route::get(
                 'owner/schedules',

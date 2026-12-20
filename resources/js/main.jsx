@@ -15,6 +15,7 @@ import Plans from './pages/Plans';
 import ShopRegistration from './pages/ShopRegistration';
 import Subscription from './pages/Subscription';
 import Dashboard from './pages/Dashboard';
+import ManajemenBooking from './pages/ManajemenBooking';
 import ManajemenLayanan from './pages/ManajemenLayanan';
 import ManajemenJadwal from './pages/ManajemenJadwal';
 import BookingPage from './pages/BookingPage';
@@ -30,6 +31,7 @@ import '../css/subscription.css';
 import '../css/shop-registration.css';
 import '../css/subscription-current.css';
 import '../css/dashboard.css';
+import '../css/manajemen-booking.css';
 import '../css/manajemen-layanan.css';
 import '../css/manajemen-jadwal.css';
 import '../css/booking.css';
@@ -154,6 +156,21 @@ function App() {
             <Dashboard
                 key={user?.id || 'guest'}
                 user={user}
+            />
+        );
+    } else if (
+        path === '/admin/booking' ||
+        /^\/admin\/booking\/\d+$/.test(path)
+    ) {
+        content = (
+            <ManajemenBooking
+                key={`${path}-${user?.id || 'guest'}`}
+                user={user}
+                bookingId={
+                    /^\/admin\/booking\/\d+$/.test(path)
+                        ? Number(path.split('/')[3])
+                        : null
+                }
             />
         );
     } else if (path === '/admin/jadwal') {

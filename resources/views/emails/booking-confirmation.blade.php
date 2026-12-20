@@ -34,9 +34,8 @@
 
                 <p style="line-height: 1.6;">
                     Pembayaran penuh booking kamu telah berhasil
-                    diverifikasi. Booking di
-                    <strong>{{ $confirmation['shop_name'] }}</strong>
-                    sudah dikonfirmasi.
+                    diverifikasi. Berikut informasi booking di
+                    <strong>{{ $confirmation['shop_name'] }}</strong>.
                 </p>
 
                 <div style="padding: 20px; margin: 24px 0; background: #edf2e5; text-align: center;">
@@ -98,10 +97,19 @@
 
                     <tr>
                         <td style="padding: 10px 0; border-bottom: 1px solid #e4e6df;">
-                            Selesai
+                            Selesai sesuai jadwal
                         </td>
                         <td style="padding: 10px 0 10px 12px; border-bottom: 1px solid #e4e6df; text-align: right;">
                             {{ $confirmation['ends_at'] }} WIB
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td style="padding: 10px 0; border-bottom: 1px solid #e4e6df;">
+                            Status pelayanan
+                        </td>
+                        <td style="padding: 10px 0 10px 12px; border-bottom: 1px solid #e4e6df; text-align: right;">
+                            {{ $confirmation['booking_status_label'] ?? 'Menunggu pelayanan' }}
                         </td>
                     </tr>
 
@@ -143,10 +151,24 @@
                     </strong>
                 </p>
 
-                <p style="line-height: 1.6;">
-                    Silakan datang sesuai jadwal dan tunjukkan kode
-                    booking atau nomor antrean kepada petugas gerai.
-                </p>
+                @if (($confirmation['booking_status'] ?? 'confirmed') === 'completed')
+                    <p style="line-height: 1.6;">
+                        Pelayanan booking ini telah selesai.
+                        Terima kasih telah menggunakan BarberTime.
+                    </p>
+                @elseif (($confirmation['booking_status'] ?? 'confirmed') === 'in_progress')
+                    <p style="line-height: 1.6;">
+                        Booking ini sedang dalam pelayanan.
+                        Informasi status terbaru dapat dilihat
+                        melalui website.
+                    </p>
+                @else
+                    <p style="line-height: 1.6;">
+                        Silakan datang sesuai jadwal dan tunjukkan
+                        kode booking atau nomor antrean kepada
+                        petugas gerai.
+                    </p>
+                @endif
 
                 <p style="margin: 28px 0;">
                     <a
@@ -158,8 +180,9 @@
                 </p>
 
                 <p style="font-size: 13px; line-height: 1.6; color: #687568;">
+                    Status pada email mengikuti waktu pengiriman.
                     Gunakan akun pelanggan pembuat booking untuk
-                    membuka informasi booking di website.
+                    melihat informasi terbaru di website.
                 </p>
             </td>
         </tr>

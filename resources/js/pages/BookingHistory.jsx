@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
 
 import { api, rupiah } from '../api';
+import {
+    bookingStatusLabel,
+    paymentStatusLabel,
+    bookingStatusTone,
+} from '../booking-status';
 import { Busy, Link } from '../components';
 
 function formatWib(value) {
@@ -19,34 +24,6 @@ function formatWib(value) {
         timeStyle: 'short',
         timeZone: 'Asia/Jakarta',
     }).format(date);
-}
-
-function bookingStatusLabel(status) {
-    const labels = {
-        pending: 'Menunggu pembayaran',
-        confirmed: 'Terkonfirmasi',
-        completed: 'Selesai',
-        cancelled: 'Dibatalkan',
-        expired: 'Kedaluwarsa',
-        payment_review: 'Perlu pemeriksaan pengelola',
-    };
-
-    return labels[status] || status || '-';
-}
-
-function paymentStatusLabel(status) {
-    const labels = {
-        unpaid: 'Belum lunas',
-        pending: 'Menunggu verifikasi pembayaran',
-        paid: 'Lunas',
-        cancelled: 'Dibatalkan',
-        expired: 'Kedaluwarsa',
-        review: 'Perlu pemeriksaan pengelola',
-        failed: 'Gagal',
-        denied: 'Ditolak',
-    };
-
-    return labels[status] || status || '-';
 }
 
 function displayStatus(booking, serverNow) {
@@ -72,22 +49,6 @@ function displayStatus(booking, serverNow) {
     }
 
     return booking.display_status || booking.status;
-}
-
-function statusTone(status) {
-    if (['confirmed', 'completed'].includes(status)) {
-        return 'success';
-    }
-
-    if (
-        ['cancelled', 'expired', 'payment_review'].includes(
-            status
-        )
-    ) {
-        return 'warning';
-    }
-
-    return 'neutral';
 }
 
 export default function BookingHistory({ user }) {
@@ -342,7 +303,7 @@ export default function BookingHistory({ user }) {
                                         <span
                                             className={
                                                 'bh-status bh-status-' +
-                                                statusTone(status)
+                                                bookingStatusTone(status)
                                             }
                                         >
                                             {bookingStatusLabel(status)}
@@ -368,7 +329,7 @@ export default function BookingHistory({ user }) {
                                         </div>
 
                                         <div>
-                                            <dt>Selesai pelayanan</dt>
+                                            <dt>Selesai sesuai jadwal</dt>
 
                                             <dd>
                                                 {formatWib(
@@ -388,7 +349,11 @@ export default function BookingHistory({ user }) {
                                         </div>
 
                                         <div>
-                                            <dt>Nomor antrean</dt>
+                                            <dt>
+                                                {status === 'cancelled'
+                                                    ? 'Nomor antrean tercatat'
+                                                    : 'Nomor antrean'}
+                                            </dt>
 
                                             <dd>
                                                 {booking.queue_number ??
@@ -410,6 +375,23 @@ export default function BookingHistory({ user }) {
                                             Hubungi pengelola gerai
                                             dengan menyertakan kode
                                             booking untuk peninjauan.
+                                        </p>
+                                    )}
+
+                                    {status === 'cancelled' && (
+                                        <p className="bh-note">
+                                            Booking dibatalkan.
+                                            Nomor antrean yang tercatat
+                                            tidak berlaku untuk
+                                            pelayanan booking ini.
+                                            {booking.payment_status === 'paid' && (
+                                                <>
+                                                    {' '}Hubungi
+                                                    pengelola untuk
+                                                    tindak lanjut
+                                                    pembayaran.
+                                                </>
+                                            )}
                                         </p>
                                     )}
 

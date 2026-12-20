@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
 
 import { api, rupiah } from '../api';
+import {
+    bookingStatusLabel,
+    paymentStatusLabel,
+    bookingStatusTone,
+} from '../booking-status';
 import { Busy, Link } from '../components';
 
 function formatWib(value) {
@@ -38,47 +43,14 @@ function formatDate(value) {
     }).format(date);
 }
 
-function bookingStatusLabel(status) {
-    const labels = {
-        pending: 'Menunggu pembayaran',
-        confirmed: 'Terkonfirmasi',
-        completed: 'Selesai',
-        cancelled: 'Dibatalkan',
-        expired: 'Kedaluwarsa',
-        payment_review: 'Perlu peninjauan',
-    };
-
-    return labels[status] || status || '-';
-}
-
-function paymentStatusLabel(status) {
-    const labels = {
-        unpaid: 'Belum lunas',
-        pending: 'Menunggu verifikasi',
-        paid: 'Lunas',
-        cancelled: 'Dibatalkan',
-        expired: 'Kedaluwarsa',
-        review: 'Perlu peninjauan',
-        failed: 'Gagal',
-        denied: 'Ditolak',
-    };
-
-    return labels[status] || status || '-';
-}
-
 function StatusBadge({ status }) {
-    let tone = 'neutral';
-
-    if (['confirmed', 'completed'].includes(status)) {
-        tone = 'success';
-    } else if (
-        ['cancelled', 'expired', 'payment_review'].includes(status)
-    ) {
-        tone = 'warning';
-    }
-
     return (
-        <span className={`dg-badge dg-badge-${tone}`}>
+        <span
+            className={
+                'dg-badge dg-badge-' +
+                bookingStatusTone(status)
+            }
+        >
             {bookingStatusLabel(status)}
         </span>
     );
@@ -143,6 +115,16 @@ function DataTable({
     );
 }
 
+const detailColumn = {
+    key: 'action',
+    label: 'Tindakan',
+    render: (row) => (
+        <Link href={`/admin/booking/${row.id}`}>
+            Lihat detail
+        </Link>
+    ),
+};
+
 const bookingColumns = [
     {
         key: 'code',
@@ -168,7 +150,7 @@ const bookingColumns = [
     },
     {
         key: 'display_status',
-        label: 'Status booking',
+        label: 'Status pelayanan',
         render: (row) => (
             <StatusBadge
                 status={row.display_status || row.status}
@@ -192,6 +174,7 @@ const bookingColumns = [
         label: 'Total',
         render: (row) => rupiah(row.total),
     },
+    detailColumn,
 ];
 
 const queueColumns = [
@@ -205,32 +188,26 @@ const queueColumns = [
         ),
     },
     {
-        key: 'starts_at',
-        label: 'Mulai',
-        render: (row) => formatWib(row.starts_at),
-    },
-    {
-        key: 'ends_at',
-        label: 'Selesai',
-        render: (row) => formatWib(row.ends_at),
-    },
-    {
         key: 'customer_name',
         label: 'Pelanggan',
+    },
+    {
+        key: 'starts_at',
+        label: 'Mulai sesuai jadwal',
+        render: (row) => formatWib(row.starts_at),
     },
     {
         key: 'service_name',
         label: 'Layanan',
     },
     {
-        key: 'code',
-        label: 'Kode booking',
+        key: 'status',
+        label: 'Status pelayanan',
         render: (row) => (
-            <span className="dg-code">
-                {row.code}
-            </span>
+            <StatusBadge status={row.status} />
         ),
     },
+    detailColumn,
 ];
 
 const paymentColumns = [
@@ -262,6 +239,7 @@ const paymentColumns = [
         label: 'Nominal',
         render: (row) => rupiah(row.payment_amount),
     },
+    detailColumn,
 ];
 
 export default function Dashboard({ user }) {
@@ -302,6 +280,7 @@ export default function Dashboard({ user }) {
                     'bookings_total',
                     'bookings_pending',
                     'bookings_confirmed',
+                    'bookings_in_progress',
                     'bookings_completed',
                     'bookings_cancelled',
                     'bookings_expired',
@@ -423,6 +402,11 @@ export default function Dashboard({ user }) {
 
     const summary = dashboard?.summary;
 
+    const bookingListPath = dashboard
+        ? '/admin/booking?date=' +
+            encodeURIComponent(dashboard.period.date)
+        : '/admin/booking';
+
     return (
         <section className="wrap page dg-page">
             <header className="dg-header">
@@ -436,7 +420,7 @@ export default function Dashboard({ user }) {
                     </h1>
 
                     <p className="dg-intro">
-                        Pantau booking, antrean terkonfirmasi,
+                        Pantau booking, antrean aktif,
                         dan pembayaran pelanggan pada gerai kamu.
                     </p>
                 </div>
@@ -457,6 +441,10 @@ export default function Dashboard({ user }) {
                 className="dg-navigation"
                 aria-label="Pengelolaan gerai"
             >
+                <Link href={bookingListPath}>
+                    Booking dan antrean
+                </Link>
+
                 <Link href="/admin/layanan">
                     Layanan gerai
                 </Link>
@@ -533,7 +521,6 @@ export default function Dashboard({ user }) {
                             <input
                                 type="date"
                                 value={date}
-                                disabled={loading}
                                 required
                                 onChange={(event) => {
                                     setDate(event.target.value);
@@ -544,7 +531,7 @@ export default function Dashboard({ user }) {
                         <button
                             className="dg-button"
                             type="submit"
-                            disabled={loading || !date}
+                            disabled={!date}
                         >
                             Tampilkan
                         </button>
@@ -568,35 +555,29 @@ export default function Dashboard({ user }) {
                     <div className="dg-summary">
                         <article className="dg-metric">
                             <p>Booking kunjungan</p>
-
                             <strong>
                                 {summary.bookings_total}
                             </strong>
-
                             <span>
                                 Berdasarkan tanggal kunjungan
                             </span>
                         </article>
 
                         <article className="dg-metric">
-                            <p>Antrean terkonfirmasi</p>
-
+                            <p>Antrean aktif</p>
                             <strong>
                                 {summary.queue_total}
                             </strong>
-
                             <span>
-                                Lunas dan nomor antrean sudah terbit
+                                Menunggu pelayanan atau sedang dilayani
                             </span>
                         </article>
 
                         <article className="dg-metric">
                             <p>Menunggu pembayaran</p>
-
                             <strong>
                                 {summary.bookings_pending}
                             </strong>
-
                             <span>
                                 Masih dalam batas pembayaran
                             </span>
@@ -604,11 +585,9 @@ export default function Dashboard({ user }) {
 
                         <article className="dg-metric">
                             <p>Pembayaran terverifikasi</p>
-
                             <strong className="dg-money">
                                 {rupiah(summary.payments_amount)}
                             </strong>
-
                             <span>
                                 {summary.payments_count} transaksi
                                 berdasarkan waktu verifikasi
@@ -617,7 +596,7 @@ export default function Dashboard({ user }) {
                     </div>
 
                     <section className="dg-panel">
-                        <h2>Status booking kunjungan</h2>
+                        <h2>Status booking dan pelayanan</h2>
 
                         <dl className="dg-breakdown">
                             <div>
@@ -626,8 +605,13 @@ export default function Dashboard({ user }) {
                             </div>
 
                             <div>
-                                <dt>Terkonfirmasi</dt>
+                                <dt>Menunggu pelayanan</dt>
                                 <dd>{summary.bookings_confirmed}</dd>
+                            </div>
+
+                            <div>
+                                <dt>Sedang dilayani</dt>
+                                <dd>{summary.bookings_in_progress}</dd>
                             </div>
 
                             <div>
@@ -674,7 +658,7 @@ export default function Dashboard({ user }) {
 
                     <section className="dg-panel">
                         <div className="dg-panel-header">
-                            <h2>Antrean terkonfirmasi</h2>
+                            <h2>Antrean aktif</h2>
 
                             <p>
                                 Maksimal {dashboard.list_limit} antrean,
@@ -685,9 +669,9 @@ export default function Dashboard({ user }) {
                         <DataTable
                             rows={dashboard.queue}
                             columns={queueColumns}
-                            label="Daftar antrean terkonfirmasi"
+                            label="Daftar antrean aktif"
                             emptyMessage={
-                                'Belum ada antrean terkonfirmasi untuk tanggal ini.'
+                                'Belum ada antrean aktif untuk tanggal ini.'
                             }
                         />
                     </section>
@@ -703,9 +687,9 @@ export default function Dashboard({ user }) {
                         </div>
 
                         <p className="dg-help">
-                            Berdasarkan tanggal pembayaran diverifikasi
-                            dalam WIB, untuk booking berstatus
-                            terkonfirmasi atau selesai.
+                            Berdasarkan tanggal verifikasi dalam WIB,
+                            untuk booking yang menunggu pelayanan,
+                            sedang dilayani, atau sudah selesai.
                             Invoice paket gerai tidak termasuk.
                         </p>
 
