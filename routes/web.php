@@ -8,6 +8,7 @@ use App\Http\Controllers\BookingPaymentController;
 use App\Http\Controllers\BookingReadController;
 use App\Http\Controllers\BookingVerificationController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\LaporanTransaksiController;
 use App\Http\Controllers\ManajemenBookingController;
 use App\Http\Controllers\ManajemenJadwalController;
 use App\Http\Controllers\ManajemenLayananController;
@@ -144,6 +145,11 @@ Route::prefix('api')
             Route::get(
                 'owner/dashboard',
                 DashboardController::class
+            );
+
+            Route::get(
+                'owner/reports/transactions',
+                LaporanTransaksiController::class
             );
 
             Route::prefix('owner/bookings')->group(function () {

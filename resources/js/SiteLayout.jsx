@@ -42,6 +42,8 @@ export default function SiteLayout({
         path === '/admin' ||
         path.startsWith('/admin/');
 
+    const isReportPage = path === '/admin/laporan';
+
     return (
         <>
             <a className="skip-link" href="#main">
@@ -94,9 +96,7 @@ export default function SiteLayout({
                         <Link
                             href="/layanan"
                             aria-current={
-                                isServicePage
-                                    ? 'page'
-                                    : undefined
+                                isServicePage ? 'page' : undefined
                             }
                         >
                             Layanan
@@ -105,9 +105,7 @@ export default function SiteLayout({
                         <Link
                             href="/booking"
                             aria-current={
-                                isBookingPage
-                                    ? 'page'
-                                    : undefined
+                                isBookingPage ? 'page' : undefined
                             }
                         >
                             Booking
@@ -140,16 +138,29 @@ export default function SiteLayout({
                         )}
 
                         {user?.role === 'admin' && (
-                            <Link
-                                href="/admin"
-                                aria-current={
-                                    isAdminPage
-                                        ? 'page'
-                                        : undefined
-                                }
-                            >
-                                Pengelola
-                            </Link>
+                            <>
+                                <Link
+                                    href="/admin"
+                                    aria-current={
+                                        isAdminPage && !isReportPage
+                                            ? 'page'
+                                            : undefined
+                                    }
+                                >
+                                    Pengelola
+                                </Link>
+
+                                <Link
+                                    href="/admin/laporan"
+                                    aria-current={
+                                        isReportPage
+                                            ? 'page'
+                                            : undefined
+                                    }
+                                >
+                                    Laporan
+                                </Link>
+                            </>
                         )}
 
                         <span

@@ -15,6 +15,7 @@ import Plans from './pages/Plans';
 import ShopRegistration from './pages/ShopRegistration';
 import Subscription from './pages/Subscription';
 import Dashboard from './pages/Dashboard';
+import LaporanTransaksi from './pages/LaporanTransaksi';
 import ManajemenBooking from './pages/ManajemenBooking';
 import ManajemenLayanan from './pages/ManajemenLayanan';
 import ManajemenJadwal from './pages/ManajemenJadwal';
@@ -31,6 +32,7 @@ import '../css/subscription.css';
 import '../css/shop-registration.css';
 import '../css/subscription-current.css';
 import '../css/dashboard.css';
+import '../css/laporan-transaksi.css';
 import '../css/manajemen-booking.css';
 import '../css/manajemen-layanan.css';
 import '../css/manajemen-jadwal.css';
@@ -154,6 +156,13 @@ function App() {
     } else if (path === '/admin') {
         content = (
             <Dashboard
+                key={user?.id || 'guest'}
+                user={user}
+            />
+        );
+    } else if (path === '/admin/laporan') {
+        content = (
+            <LaporanTransaksi
                 key={user?.id || 'guest'}
                 user={user}
             />
