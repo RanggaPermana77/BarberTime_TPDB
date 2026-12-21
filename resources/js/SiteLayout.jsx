@@ -43,6 +43,7 @@ export default function SiteLayout({
         path.startsWith('/admin/');
 
     const isReportPage = path === '/admin/laporan';
+    const isShopProfilePage = path === '/admin/profil-gerai';
 
     return (
         <>
@@ -142,7 +143,9 @@ export default function SiteLayout({
                                 <Link
                                     href="/admin"
                                     aria-current={
-                                        isAdminPage && !isReportPage
+                                        isAdminPage &&
+                                        !isReportPage &&
+                                        !isShopProfilePage
                                             ? 'page'
                                             : undefined
                                     }
@@ -159,6 +162,17 @@ export default function SiteLayout({
                                     }
                                 >
                                     Laporan
+                                </Link>
+
+                                <Link
+                                    href="/admin/profil-gerai"
+                                    aria-current={
+                                        isShopProfilePage
+                                            ? 'page'
+                                            : undefined
+                                    }
+                                >
+                                    Profil gerai
                                 </Link>
                             </>
                         )}

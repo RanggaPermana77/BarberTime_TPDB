@@ -16,6 +16,7 @@ import ShopRegistration from './pages/ShopRegistration';
 import Subscription from './pages/Subscription';
 import Dashboard from './pages/Dashboard';
 import LaporanTransaksi from './pages/LaporanTransaksi';
+import ProfilGerai from './pages/ProfilGerai';
 import ManajemenBooking from './pages/ManajemenBooking';
 import ManajemenLayanan from './pages/ManajemenLayanan';
 import ManajemenJadwal from './pages/ManajemenJadwal';
@@ -33,6 +34,7 @@ import '../css/shop-registration.css';
 import '../css/subscription-current.css';
 import '../css/dashboard.css';
 import '../css/laporan-transaksi.css';
+import '../css/profil-gerai.css';
 import '../css/manajemen-booking.css';
 import '../css/manajemen-layanan.css';
 import '../css/manajemen-jadwal.css';
@@ -96,6 +98,26 @@ function App() {
     function authenticated(authenticatedUser, next = '/') {
         setUser(authenticatedUser);
         window.location.assign(shopHref(next));
+    }
+
+    function shopUpdated(updatedShop, shopActive) {
+        setMeta((previous) => {
+            if (
+                !previous ||
+                previous.shop?.id !== updatedShop.id
+            ) {
+                return previous;
+            }
+
+            return {
+                ...previous,
+                shop: {
+                    ...previous.shop,
+                    ...updatedShop,
+                },
+                shop_active: shopActive,
+            };
+        });
     }
 
     async function logout() {
@@ -165,6 +187,14 @@ function App() {
             <LaporanTransaksi
                 key={user?.id || 'guest'}
                 user={user}
+            />
+        );
+    } else if (path === '/admin/profil-gerai') {
+        content = (
+            <ProfilGerai
+                key={user?.id || 'guest'}
+                user={user}
+                onShopUpdated={shopUpdated}
             />
         );
     } else if (

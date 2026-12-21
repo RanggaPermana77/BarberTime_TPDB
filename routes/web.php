@@ -12,6 +12,7 @@ use App\Http\Controllers\LaporanTransaksiController;
 use App\Http\Controllers\ManajemenBookingController;
 use App\Http\Controllers\ManajemenJadwalController;
 use App\Http\Controllers\ManajemenLayananController;
+use App\Http\Controllers\ProfilGeraiController;
 use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\SubscriptionVerificationController;
 use App\Http\Middleware\EnsureActiveAccount;
@@ -151,6 +152,16 @@ Route::prefix('api')
                 'owner/reports/transactions',
                 LaporanTransaksiController::class
             );
+
+            Route::get(
+                'owner/shop',
+                [ProfilGeraiController::class, 'show']
+            );
+
+            Route::patch(
+                'owner/shop',
+                [ProfilGeraiController::class, 'update']
+            )->middleware('throttle:20,1');
 
             Route::prefix('owner/bookings')->group(function () {
                 Route::get(
